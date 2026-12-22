@@ -1,0 +1,68 @@
+// Cloudflare Worker: 접속 암호 확인 후 AI 호출. 화면 파일(public)은 Cloudflare가 직접 제공
+import { streamTutor, BadRequest } from './tutor.js';
+import { transcribe } from './stt.js';
+
+const MAX_JSON = 32 * 1024;
+const MAX_AUDIO = 1024 * 1024; // 16kHz WAV 약 32초
+
+const json = (status, body) => Response.json(body, { status });
+
+async function sameText(a, b) {
+  const hash = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  const [x, y] = await Promise.all([hash(a), hash(b)]);
+  return x.reduce((diff, v, i) => diff | (v ^ y[i]), 0) === 0;
+}
+
+async function readBody(request, max) {
+  if (Number(request.headers.get('content-length')) > max) throw new BadRequest('body too large');
+  const body = new Uint8Array(await request.arrayBuffer());
+  if (body.length > max) throw new BadRequest('body too large');
+  return body;
+}
+
+// 무료 한도(하루 10,000 neurons) 초과 구분
+export const errorCode = (err) => (/4006|daily free allocation|neurons/i.test(err.message) ? 'daily_limit' : 'ai_failed');
+
+async function handle(request, env) {
+  const { pathname, searchParams } = new URL(request.url);
+  if (request.method !== 'POST' || !['/api/chat', '/api/listen'].includes(pathname)) return json(404, { error: 'not_found' });
+  if (!env.FAMILY_CODE) return json(503, { error: 'no_family_code' });
+  const { success } = await env.LIMITER.limit({ key: request.headers.get('cf-connecting-ip') ?? 'local' });
+  if (!success) return json(429, { error: 'too_fast' });
+  const code = decodeURIComponent(request.headers.get('x-family-code') ?? '');
+  if (!await sameText(code, env.FAMILY_CODE)) return json(401, { error: 'family_code' });
+
+  if (pathname === '/api/listen') {
+    const audio = await readBody(request, MAX_AUDIO);
+    return json(200, await transcribe(audio, env.AI, searchParams.get('lang') === 'en' ? 'en' : undefined));
+  }
+
+  let body;
+  const raw = await readBody(request, MAX_JSON);
+  try { body = JSON.parse(new TextDecoder().decode(raw)) ?? {}; } catch { throw new BadRequest('invalid json'); }
+  // 첫 결과 전에 실패하면 일반 오류로 응답
+  const events = streamTutor(body, env.AI);
+  let next = await events.next();
+  const encoder = new TextEncoder();
+  return new Response(new ReadableStream({
+    async pull(controller) {
+      if (next.done) return controller.close();
+      controller.enqueue(encoder.encode(`${JSON.stringify(next.value)}\n`));
+      next = await events.next();
+    },
+    cancel: () => events.return(),
+  }), { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await handle(request, env);
+    } catch (err) {
+      if (err instanceof BadRequest || err instanceof URIError) return json(400, { error: 'bad_request' });
+      console.error(err.message);
+      const error = errorCode(err);
+      return json(error === 'daily_limit' ? 429 : 502, { error });
+    }
+  },
+};

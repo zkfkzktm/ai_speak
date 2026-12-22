@@ -2,6 +2,7 @@
 const FLOOR_WINDOW_MS = 3000; // 최근 3초의 가장 조용한 값 = 주변 소음
 const START_MS = 100;
 const MIN_SPEECH_MS = 200;
+const PAUSE_MS = 600; // 이만큼 조용하면 글자 변환을 미리 시작
 const MAX_MS = 20000;
 
 export class VoiceDetector {
@@ -11,10 +12,10 @@ export class VoiceDetector {
   }
 
   reset({ silenceMs = 2000, idleMs = Infinity } = {}) {
-    Object.assign(this, { silenceMs, idleMs, speaking: false, voiced: 0, quiet: 0, total: 0, waited: 0 });
+    Object.assign(this, { silenceMs, idleMs, speaking: false, paused: false, voiced: 0, quiet: 0, resumed: 0, total: 0, waited: 0 });
   }
 
-  // 반환: 'start' | 'end' | 'drop'(짧은 잡음) | 'idle'(오래 조용함) | null
+  // 반환: 'start' | 'pause'(말을 멈춘 듯함) | 'resume'(다시 말함) | 'end' | 'drop'(짧은 잡음) | 'idle'(오래 조용함) | null
   push(rms, ms) {
     this.levels.push({ rms, ms });
     let sum = this.levels.reduce((a, l) => a + l.ms, 0);
@@ -26,15 +27,25 @@ export class VoiceDetector {
       this.waited += ms;
       this.voiced = loud ? this.voiced + ms : 0;
       if (this.voiced >= START_MS) {
-        Object.assign(this, { speaking: true, quiet: 0, total: this.voiced });
+        Object.assign(this, { speaking: true, paused: false, quiet: 0, total: this.voiced });
         return 'start';
       }
       return this.waited >= this.idleMs && !loud ? 'idle' : null;
     }
     this.total += ms;
-    if (loud) { this.voiced += ms; this.quiet = 0; } else this.quiet += ms;
-    if (this.quiet < this.silenceMs && this.total < MAX_MS) return null;
+    if (loud) { this.voiced += ms; this.quiet = 0; this.resumed += ms; } else this.quiet += ms;
     const enough = this.voiced >= MIN_SPEECH_MS;
+    if (this.quiet < this.silenceMs && this.total < MAX_MS) {
+      if (!this.paused && enough && this.quiet >= PAUSE_MS) {
+        Object.assign(this, { paused: true, resumed: 0 });
+        return 'pause';
+      }
+      if (this.paused && this.resumed >= START_MS) {
+        this.paused = false;
+        return 'resume';
+      }
+      return null;
+    }
     Object.assign(this, { speaking: false, voiced: 0 });
     return enough ? 'end' : 'drop';
   }

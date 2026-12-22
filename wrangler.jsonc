@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ai-speak",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public" },
+  "ai": { "binding": "AI" },
+  // 같은 주소에서 1분에 90번까지. 암호 추측과 과다 사용 방지
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 90, "period": 60 } }],
+  "send_metrics": false
+}

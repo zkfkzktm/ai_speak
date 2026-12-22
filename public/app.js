@@ -52,10 +52,11 @@ function speak(text, slow = store.slow) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 서버 ----------
-async function api(path, body) {
+async function request(path, body, signal) {
   for (;;) {
-    const res = await fetch(path, { method: 'POST', headers: { 'x-family-code': encodeURIComponent(store.code) }, body });
-    if (res.ok) return res.json();
+    const signals = [AbortSignal.timeout(25000), ...(signal ? [signal] : [])];
+    const res = await fetch(path, { method: 'POST', headers: { 'x-family-code': encodeURIComponent(store.code) }, body, signal: AbortSignal.any(signals) });
+    if (res.ok) return res;
     const { error } = await res.json().catch(() => ({}));
     if (error !== 'family_code') throw new Error(error);
     const code = prompt('가족 암호를 입력해 주세요');
@@ -64,10 +65,36 @@ async function api(path, body) {
     save();
   }
 }
+const api = async (...args) => (await request(...args)).json();
+
+// AI 대답 받기. first: 먼저 읽어줄 문장, done: 번역과 힌트까지 전체
+function askTutor(body, signal) {
+  const first = Promise.withResolvers();
+  const done = (async () => {
+    const res = await request('api/chat', JSON.stringify(body), signal);
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    for (;;) {
+      const { value, done: end } = await reader.read();
+      if (end) throw new Error('ai_failed');
+      buffer += value;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        const data = JSON.parse(line);
+        first.resolve(data);
+        if (data.done) return data;
+      }
+    }
+  })();
+  done.catch(first.reject);
+  first.promise.catch(() => {});
+  return { first: first.promise, done };
+}
 
 const ERRORS = {
-  no_api_key: '부모님께: 서버에 Ollama 키가 없어요. (.env 확인)',
-  no_stt_key: '부모님께: 서버에 음성 인식(Groq) 키가 없어요. (.env 확인)',
+  no_family_code: '부모님께: 서버에 가족 암호(FAMILY_CODE)를 설정해 주세요.',
+  too_fast: '조금 쉬었다가 다시 해 볼까요?',
   daily_limit: '오늘은 정말 많이 했어요! 내일 또 만나요.',
   NotAllowedError: '마이크를 허용해 주세요.',
   NotFoundError: '마이크를 찾을 수 없어요.',
@@ -232,7 +259,7 @@ function chatStep(header, lesson, index, step, next) {
     speak: ['🤖', '듣고 있어 봐요'],
     listen: ['👂', '이제 말해 보세요! 영어도 한국말도 좋아요'],
     hear: ['🎙️', '잘 듣고 있어요'],
-    think: ['💭', '생각하는 중'],
+    think: ['🤖', '음~ 그렇구나!'],
     pause: ['😴', '잠깐 쉬는 중'],
   };
   const setState = (value) => {
@@ -256,7 +283,7 @@ function chatStep(header, lesson, index, step, next) {
   };
 
   // 문장을 읽어주고 이어서 듣기
-  async function say(text, slow) {
+  async function say(text, slow, until) {
     const r = ++run;
     mic.cancel();
     setState('speak');
@@ -266,6 +293,7 @@ function chatStep(header, lesson, index, step, next) {
     if (stale(r)) return;
     try {
       await ready;
+      await until?.catch(() => {}); // 번역과 힌트가 다 온 뒤 듣기
       await sleep(250); // 태블릿 소리의 울림이 녹음되지 않게
       if (!stale(r)) await hear(r);
     } catch (err) {
@@ -273,29 +301,52 @@ function chatStep(header, lesson, index, step, next) {
     }
   }
 
+  const ask = (text, signal) => askTutor({
+    lessonId: lesson.id,
+    step: index,
+    messages: [...messages, { role: 'child', text }].slice(-20),
+    review: kid.phrases.slice(-5).map((p) => p.en),
+  }, signal);
+
+  // 목소리 → 글자 → AI 대답을 한 번에 시작. 아이가 다시 말하면 취소
+  function prepare(audio) {
+    const abort = new AbortController();
+    const text = api('api/listen', audio, abort.signal).then((data) => data.text);
+    const chat = text.then((t) => (t && !abort.signal.aborted ? ask(t, abort.signal) : null));
+    chat.catch(() => {});
+    return { text, chat, cancel: () => abort.abort() };
+  }
+
   async function hear(r) {
+    let early = null;
+    const drop = () => { early?.cancel(); early = null; };
     setState('listen');
     const audio = await mic.listen({
       silenceMs: store.wait * 1000,
       idleMs: 9000,
+      onPause: (wav) => { drop(); early = prepare(wav); },
+      onResume: drop,
       onLevel: (rms, speaking) => {
         setState(speaking ? 'hear' : 'listen');
         bar.style.setProperty('--level', Math.min(1, rms * 8).toFixed(2));
       },
     });
-    if (stale(r) || !audio) return;
+    if (stale(r) || !audio) return drop();
     if (audio === 'idle') return quiet();
     idles = 0;
     setState('think');
+    const ready = early ?? prepare(audio);
     let text;
+    let chat;
     try {
-      ({ text } = await api('api/listen', audio));
+      text = await ready.text;
+      chat = await ready.chat;
     } catch (err) {
       if (!stale(r)) pause(explain(err, '연결이 잘 안 됐어요. "계속하기"를 눌러 다시 말해 봐요.'));
       return;
     }
-    if (stale(r)) return;
-    if (text) { misses = 0; return send(text); }
+    if (stale(r)) return ready.cancel();
+    if (text) { misses = 0; return send(text, chat); }
     if (++misses >= 3) { misses = 0; return pause('잘 안 들려요. 조용한 곳에서 "계속하기"를 눌러 보세요.'); }
     note.textContent = '잘 못 들었어요. 한 번 더 말해 볼까요?';
     return hear(r);
@@ -319,16 +370,17 @@ function chatStep(header, lesson, index, step, next) {
   // 생각하는 중에는 읽어주기만 하고 진행 중인 답변 유지
   const replay = (text, slow) => (state === 'think' ? speak(text, slow) : say(text, slow));
 
-  const aiBubble = (en, koText) => {
+  const aiBubble = (en, koText = '') => {
     const ko = h('p', { className: 'soft', hidden: true }, koText);
     add(h('div', { className: 'bubble ai' }, h('p', { className: 'en' }, en), ko,
       h('div', { className: 'row' },
         button('🔊 다시', () => replay(en)),
         button('🐢 천천히', () => replay(en, true)),
-        koText && button('🇰🇷 뜻', () => { ko.hidden = !ko.hidden; }))));
+        button('🇰🇷 뜻', () => { ko.hidden = !ko.hidden; }))));
+    return ko;
   };
 
-  async function send(text) {
+  async function send(text, chat = ask(text)) {
     const r = ++run;
     mic.cancel();
     window.speechSynthesis?.cancel();
@@ -339,9 +391,7 @@ function chatStep(header, lesson, index, step, next) {
     const message = { role: 'child', text };
     let data;
     try {
-      data = await api('api/chat', JSON.stringify({
-        lessonId: lesson.id, step: index, messages: [...messages, message].slice(-20), review: kid.phrases.slice(-5).map((p) => p.en),
-      }));
+      data = await chat.first;
     } catch (err) {
       bubble.remove();
       if (stale(r)) return;
@@ -363,23 +413,30 @@ function chatStep(header, lesson, index, step, next) {
       return say(`${data.reply} ${messages.at(-1).text}`);
     }
     blocks = 0;
-    if (data.saidEn) {
-      message.text = data.saidEn;
-      bubble.append(h('div', { className: 'said' },
-        h('p', { className: 'soft' }, '영어로는 이렇게 말해요'),
-        h('p', { className: 'en' }, data.saidEn),
-        button('🔊 듣기', () => replay(data.saidEn))));
-      kid.phrases = [...kid.phrases.filter((p) => p.en !== data.saidEn), { ko: text, en: data.saidEn }].slice(-30);
-      save();
-    }
     messages.push(message, { role: 'ai', text: data.reply });
-    hint = data.hintEn && { en: data.hintEn, ko: data.hintKo };
-    aiBubble(data.reply, data.replyKo);
+    hint = null;
+    const ko = aiBubble(data.reply);
     if (++turns === step.turns) {
       nextBtn.classList.add('primary');
       note.textContent = '🎉 잘했어요! 더 이야기해도 되고, 다음으로 가도 돼요.';
     }
-    say(data.reply);
+    say(data.reply, undefined, chat.done);
+
+    // 번역과 힌트는 AI가 말하는 동안 도착
+    const rest = await chat.done.catch(() => null);
+    if (!rest || id !== screenId) return;
+    ko.textContent = rest.replyKo ?? '';
+    hint = rest.hintEn && { en: rest.hintEn, ko: rest.hintKo };
+    if (rest.saidEn) {
+      message.text = rest.saidEn;
+      bubble.append(h('div', { className: 'said' },
+        h('p', { className: 'soft' }, '영어로는 이렇게 말해요'),
+        h('p', { className: 'en' }, rest.saidEn),
+        button('🔊 듣기', () => replay(rest.saidEn))));
+      log.scrollTop = log.scrollHeight;
+      kid.phrases = [...kid.phrases.filter((p) => p.en !== rest.saidEn), { ko: text, en: rest.saidEn }].slice(-30);
+      save();
+    }
   }
 
   const pauseBtn = button('', () => {

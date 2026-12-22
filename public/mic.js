@@ -76,6 +76,8 @@ function onChunk(chunk) {
   if (!detector.speaking && !event) job.chunks = job.chunks.slice(-PRE_ROLL);
   job.onLevel?.(rms, detector.speaking);
   if (event === 'end') finish(toWav(job.chunks, ctx.sampleRate));
+  else if (event === 'pause') job.onPause?.(toWav(job.chunks, ctx.sampleRate));
+  else if (event === 'resume') job.onResume?.();
   else if (event === 'idle') finish('idle');
   else if (event === 'drop') job.chunks = [];
 }
@@ -91,7 +93,7 @@ export function listen(options = {}) {
   cancel();
   detector.reset(options);
   ctx?.resume();
-  return new Promise((resolve) => { job = { resolve, chunks: [], onLevel: options.onLevel }; });
+  return new Promise((resolve) => { job = { ...options, resolve, chunks: [] }; });
 }
 
 export const cancel = () => finish(null);

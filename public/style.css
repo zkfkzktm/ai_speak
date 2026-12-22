@@ -39,3 +39,6 @@ button:focus-visible, input:focus-visible { outline: 4px solid var(--sun); outli
 .orb[data-state=listen] { background: #dff6e8; border-color: var(--green); }
 .orb[data-state=hear] { background: var(--green); border-color: var(--green); color: #fff; }
 .orb[data-state=think] { background: #fff4d1; border-color: var(--sun); }
+.orb[data-state=think] .face { animation: nod .7s ease-in-out infinite; }
+@keyframes nod { 50% { transform: translateY(8px) rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) { .orb[data-state=think] .face { animation: none; } }

@@ -17,10 +17,10 @@ const ANSWERS = {
 export const checkText = (text) => RULES.find(([, pattern]) => pattern.test(text))?.[0] ?? null;
 export const blockedAnswer = (topic) => (Object.hasOwn(ANSWERS, topic) ? { blocked: topic, ...ANSWERS[topic] } : null);
 
-// AI 답변 검사: AI가 표시한 topic 우선, 이후 모든 문장에서 금지 표현과 링크 확인
-export function checkReply(parsed) {
-  const flagged = blockedAnswer(parsed.topic);
-  if (flagged) return flagged;
-  const all = Object.values(parsed).join('\n');
-  return checkText(all) || /https?:|www\./i.test(all) ? blockedAnswer('off') : null;
-}
+export const isSafe = (text) => !checkText(text) && !/https?:|www\./i.test(text);
+
+// 번역이나 힌트에만 문제가 있으면 그 부분만 비움
+export const cleanExtras = (parsed) => Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, isSafe(v) ? v : '']));
+
+// AI 답변 검사: AI가 표시한 topic 우선, 이후 대답의 금지 표현과 링크 확인
+export const checkReply = (parsed) => blockedAnswer(parsed.topic) ?? (isSafe(parsed.reply) ? cleanExtras(parsed) : blockedAnswer('off'));

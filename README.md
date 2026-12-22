@@ -1,6 +1,6 @@
 # AI Speak
 
-초등학생용 영어회화 태블릿 웹앱. 대화는 Ollama Cloud(Gemma 4), 음성 인식은 Groq(Whisper) 사용. 현재 1주차 수업 제공.
+초등학생용 영어회화 태블릿 웹앱. 화면, 대화(Gemma 4), 음성 인식(Whisper) 모두 Cloudflare 사용. 현재 1주차 수업 제공.
 
 ## 기능
 
@@ -23,14 +23,22 @@
 | 4 | 이야기 다시 읽기 + 새로운 결말 만들기 |
 | 5 | 복습 + 기자 미션 |
 
-## 실행
+## 올리기
 
-1. Node.js 22.9 이상 설치
-2. `.env.example`을 `.env`로 복사, `OLLAMA_API_KEY`, `GROQ_API_KEY`, `FAMILY_CODE` 입력
-3. `npm start` 후 `http://localhost:3000` 접속
+| 순서 | 명령 | 내용 |
+|---|---|---|
+| 1 | `npm install` | 배포 도구 설치 |
+| 2 | `npx wrangler login` | Cloudflare 로그인 |
+| 3 | `npx wrangler secret put FAMILY_CODE` | 가족 암호 설정. 없으면 AI 기능 차단 |
+| 4 | `npm run deploy` | 배포 후 `https://ai-speak.….workers.dev` 접속 |
 
-- 설치할 패키지 없음. 테스트는 `npm test`
-- 태블릿 마이크는 **HTTPS 주소 필수**. `http://192.168.x.x`에서는 마이크 차단
+- 내 컴퓨터에서 실행: `.dev.vars.example`을 `.dev.vars`로 복사, 암호 입력 후 `npm run dev`
+- 테스트: `npm test`
+
+## 비용
+
+- Workers 무료 요금제: 하루 10,000 neurons까지 무료, 넘으면 다음 날까지 AI 중지
+- 대화 한 번에 약 10~20 neurons
 
 ## 대화 제한
 
@@ -42,17 +50,17 @@
 
 - 제한 후 하던 질문으로 복귀, 3번 연속이면 대화 멈춤
 - 위험 신호는 바로 멈추고 어른에게 말하도록 안내
-- 금지 표현 추가: `safety.js`의 `RULES`
+- 금지 표현 추가: `src/safety.js`의 `RULES`
 
 ## 파일
 
 | 파일 | 역할 |
 |---|---|
 | `public/curriculum.js` | 수업, 이야기, 역할놀이 내용 |
-| `tutor.js` | AI 선생님 지시문, Ollama 호출 |
-| `safety.js` | 금지 표현, 제한 시 답변 |
-| `stt.js` | Groq Whisper 호출, 잘못 들은 문장 제거 |
-| `server.js` | 화면 제공, 키 보호, 하루 사용량 제한 |
+| `src/worker.js` | 접속 암호 확인, 요청 제한 |
+| `src/tutor.js` | AI 선생님 지시문, Gemma 호출 |
+| `src/safety.js` | 금지 표현, 제한 시 답변 |
+| `src/stt.js` | Whisper 호출, 잘못 들은 문장 제거 |
 | `public/app.js` | 화면, 자동 대화 흐름, 읽어주기 |
 | `public/mic.js`, `mic-worklet.js` | 마이크 녹음, WAV 변환 |
 | `public/vad.js` | 말의 시작과 끝 감지 |
@@ -62,5 +70,5 @@
 | 데이터 | 가는 곳 |
 |---|---|
 | 별명, 별, 진도 | 태블릿에만 저장 |
-| 대화 글, 최근 내 표현 5개 | 서버를 거쳐 Ollama Cloud |
-| 목소리 | 말한 부분만 서버를 거쳐 Groq으로 전송. 이 앱은 저장하지 않음 |
+| 대화 글, 최근 내 표현 5개 | Cloudflare Workers AI |
+| 목소리 | 말한 부분만 Cloudflare Workers AI로 전송. 이 앱은 저장하지 않음 |
