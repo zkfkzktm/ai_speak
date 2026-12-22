@@ -396,16 +396,26 @@ function cardStep(header, cards, next, i = 0) {
       await mic.open();
       if (id !== screenId) return;
       read.textContent = '👂 말해 보세요! 다 말하면 눌러요';
+      // 쉬는 동안 미리 확인. 다시 말하면 버리고, 모든 단어가 들렸으면 3초를 기다리지 않고 끝냄
+      let early = null;
       const audio = await mic.listen({
-        silenceMs: 1500,
+        silenceMs: 3000,
         idleMs: 8000,
-        maxMs: 20000,
+        maxMs: 25000,
         keep: true,
+        onPause: (wav) => {
+          const mine = early = api('api/listen?lang=en', wav).then((d) => d.text);
+          mine.then((t) => {
+            const heard = new Set(words(t));
+            if (mine === early && id === screenId && words(card.en).every((w) => heard.has(w))) mic.flush();
+          }).catch(() => { if (mine === early) early = null; });
+        },
+        onResume: () => { early = null; },
         onLevel: (rms) => read.style.setProperty('--level', Math.min(1, Math.sqrt(rms) * 2.5).toFixed(2)),
       });
       if (id !== screenId) return;
       read.textContent = '🤔 확인하는 중';
-      const text = audio instanceof Blob ? (await api('api/listen?lang=en', audio)).text : '';
+      const text = audio instanceof Blob ? await (early ?? api('api/listen?lang=en', audio).then((d) => d.text)) : '';
       if (id !== screenId) return;
       if (!text || !grade(text)) status.textContent = '잘 못 들었어요. 한 번 더 말해 볼까요?';
     } catch (err) {

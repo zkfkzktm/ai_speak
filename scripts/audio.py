@@ -6,24 +6,30 @@
       새 문장만 만들기. 목소리를 바꿨으면 public/audio의 파일을 먼저 삭제
 """
 import hashlib, json, pathlib, subprocess, sys, tempfile
+from concurrent.futures import ProcessPoolExecutor
 
+import onnxruntime
 import soundfile
 from kokoro_onnx import Kokoro
 
-VOICE, SPEED = "af_heart", 0.7
+VOICE, SPEED = "af_heart", 1.0  # 0.8보다 느리면 문장 앞에 군소리('잇')가 생김. 느리게 듣기는 재생 속도로 처리
 SAY = {"Heungbu": "Hungboo", "Nolbu": "Nohlboo", "Golu": "Goloo", "Chhotu": "Chotoo"}  # 발음용 표기
+WORKERS = 4
 
 root = pathlib.Path(__file__).resolve().parent.parent
-models = pathlib.Path(sys.argv[1])
-kokoro = Kokoro(str(models / "kokoro-v1.0.onnx"), str(models / "voices-v1.0.bin"))
 audio = root / "public/audio"
 source = root / "public/clips.js"
-before = json.loads(source.read_text().split("CLIPS = ", 1)[1].rstrip(";\n"))
-clips = {}
-for text in json.load(sys.stdin):
-    if text in before and (audio / f"{before[text]}.mp3").exists():
-        clips[text] = before[text]
-        continue
+
+
+def init(models):
+    global kokoro
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = 1
+    session = onnxruntime.InferenceSession(f"{models}/kokoro-v1.0.onnx", options)
+    kokoro = Kokoro.from_session(session, f"{models}/voices-v1.0.bin")
+
+
+def make(text):
     spoken = text
     for name, sound in SAY.items():
         spoken = spoken.replace(name, sound)
@@ -35,9 +41,19 @@ for text in json.load(sys.stdin):
             check=True, capture_output=True).stdout
     name = hashlib.sha1(mp3).hexdigest()[:10]
     (audio / f"{name}.mp3").write_bytes(mp3)
-    clips[text] = name
-for old in audio.glob("*.mp3"):
-    if old.stem not in clips.values():
-        old.unlink()
-source.write_text("// 미리 만든 음성. scripts/audio.py가 생성\nexport const CLIPS = " + json.dumps(clips, ensure_ascii=False, indent=2) + ";\n")
-print(len(clips), "clips")
+    return name
+
+
+if __name__ == "__main__":
+    texts = json.load(sys.stdin)
+    before = json.loads(source.read_text().split("CLIPS = ", 1)[1].rstrip(";\n"))
+    clips = {t: before[t] for t in texts if t in before and (audio / f"{before[t]}.mp3").exists()}
+    todo = [t for t in texts if t not in clips]
+    with ProcessPoolExecutor(WORKERS, initializer=init, initargs=(sys.argv[1],)) as pool:
+        clips |= dict(zip(todo, pool.map(make, todo)))
+    clips = {t: clips[t] for t in texts}
+    for old in audio.glob("*.mp3"):
+        if old.stem not in clips.values():
+            old.unlink()
+    source.write_text("// 미리 만든 음성. scripts/audio.py가 생성\nexport const CLIPS = " + json.dumps(clips, ensure_ascii=False, indent=2) + ";\n")
+    print(len(todo), "made,", len(clips), "clips")

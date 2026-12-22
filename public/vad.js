@@ -60,7 +60,7 @@ export class VoiceDetector {
     if (this.speaking) {
       // 말소리는 크기가 계속 변함. 거의 일정하면 선풍기 같은 소음으로 판단
       const steady = noise > this.voice * 0.6;
-      limit = steady ? this.voice * 1.5 : Math.max(QUIET, Math.min(noise * 2.5, this.voice * 0.7), this.voice * 0.3);
+      limit = steady ? this.voice * 1.5 : Math.max(QUIET, Math.min(noise * 2.5, this.voice * 0.7), Math.min(noise * 10, this.voice * 0.3)); // 조용한 곳에서는 작은 말소리도 인정
     }
     const loud = rms > limit;
     this.streak = loud ? this.streak + ms : 0;
@@ -81,7 +81,8 @@ export class VoiceDetector {
     }
     if (this.streak >= KEEP_MS) { this.quiet = 0; this.resumed += ms; } else this.quiet += ms;
     const enough = this.voiced >= MIN_SPEECH_MS;
-    if (this.quiet < this.silenceMs && this.total < this.maxMs) {
+    // 소리가 막 다시 나기 시작했으면 말인지 확인될 때까지 끝내지 않음
+    if ((this.quiet < this.silenceMs || this.streak > 0) && this.total < this.maxMs) {
       if (!this.paused && enough && this.quiet >= PAUSE_MS) {
         Object.assign(this, { paused: true, resumed: 0 });
         return 'pause';

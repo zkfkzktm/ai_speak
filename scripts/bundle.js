@@ -4,7 +4,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url);
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript' };
-const LIMIT = 2_300_000;
+const LIMIT = 1_800_000;
 const files = {};
 const media = [{}];
 let size = 0;

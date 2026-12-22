@@ -212,6 +212,12 @@ test('말 끝 감지: 마이크 소리가 작은 태블릿의 목소리', () => 
   assert.deepEqual(play(d, [0.0004, 2000], [0.004, 1500], [0.0004, 1600]).map((e) => e[0]), ['start', 'pause', 'end']);
 });
 
+test('말 끝 감지: 쉬었다가 작은 소리로 다시 말해도 끝내지 않음', () => {
+  const d = new VoiceDetector();
+  d.reset({ silenceMs: 3000 });
+  assert.deepEqual(play(d, [0.0004, 2000], [0.15, 1000], [0.0004, 2800], [0.017, 300], [0.15, 500], [0.0004, 3100]).map((e) => e[0]), ['start', 'pause', 'resume', 'pause', 'end']);
+});
+
 test('버튼 방식: 조용해도 끝내지 않고 최대 시간에만 종료', () => {
   const d = new VoiceDetector();
   d.reset({ silenceMs: Infinity, maxMs: 25000 });

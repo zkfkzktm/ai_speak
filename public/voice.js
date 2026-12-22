@@ -95,7 +95,7 @@ export async function speak(text, slow = false) {
   await new Promise((resolve) => {
     const timer = setTimeout(resolve, 3000 + text.length * (slow ? 170 : 120));
     finish = () => { clearTimeout(timer); resolve(); };
-    if (blob) playClip(blob, Object.hasOwn(CLIPS, text) ? (slow ? 0.8 : 1) : (slow ? 0.7 : 0.92)).catch(() => { if (id === current) playDevice(text, slow); });
+    if (blob) playClip(blob, Object.hasOwn(CLIPS, text) ? (slow ? 0.7 : 1) : (slow ? 0.7 : 0.92)).catch(() => { if (id === current) playDevice(text, slow); });
     else playDevice(text, slow);
   });
 }
