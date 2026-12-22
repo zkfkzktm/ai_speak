@@ -1,0 +1,37 @@
+* { box-sizing: border-box; }
+:root { --ink: #23304a; --soft: #5b6780; --line: #d9e2ef; --blue: #1f66d1; --green: #1d7a4c; --sun: #ffd25e; --bg: #eff6ff; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 20px/1.45 system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+main { max-width: 900px; height: 100dvh; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 30px; } h2 { font-size: 24px; }
+button, input { font: inherit; color: inherit; }
+button { min-height: 52px; padding: 8px 18px; border: 2px solid var(--line); border-radius: 16px; background: #fff; cursor: pointer; touch-action: manipulation; }
+button:active { transform: translateY(2px); }
+button:disabled { opacity: .45; }
+button:focus-visible, input:focus-visible { outline: 4px solid var(--sun); outline-offset: 2px; }
+.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.center { justify-content: center; }
+.grow { flex: 1; min-width: 0; }
+.soft { color: var(--soft); font-size: 17px; }
+.card { background: #fff; border: 2px solid var(--line); border-radius: 22px; padding: 20px; }
+.list { display: grid; gap: 12px; }
+.lesson { display: flex; align-items: center; gap: 16px; text-align: left; padding: 14px 20px; }
+.lesson .icon { font-size: 38px; }
+.big { font-size: 34px; font-weight: 700; line-height: 1.35; }
+.pic { font-size: 84px; line-height: 1.2; }
+.stage { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe center; align-items: center; gap: 16px; text-align: center; }
+.chat { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px; }
+.bubble { max-width: 82%; padding: 12px 18px; border-radius: 22px; background: #fff; border: 2px solid var(--line); overflow-wrap: anywhere; }
+.bubble .en { font-size: 24px; }
+.bubble.child { align-self: flex-end; background: #dcebff; border-color: #b8d3f8; }
+.bubble.ai { align-self: flex-start; }
+.bubble button { min-height: 44px; padding: 4px 12px; font-size: 16px; margin-top: 8px; }
+.said { margin-top: 8px; padding-top: 8px; border-top: 2px dashed #a9c6ef; }
+.hit { color: var(--green); } .miss { color: #a15c00; }
+.mic { flex: 1; min-height: 84px; font-size: 23px; font-weight: 700; border-radius: 24px; }
+.mic.en { background: var(--blue); border-color: var(--blue); color: #fff; }
+.mic.ko { background: var(--sun); border-color: var(--sun); }
+.mic.on { background: #c4322b; border-color: #c4322b; color: #fff; }
+.status { min-height: 30px; text-align: center; }
+.type input { flex: 1; min-width: 0; min-height: 52px; padding: 8px 16px; border: 2px solid var(--line); border-radius: 16px; background: #fff; }
