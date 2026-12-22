@@ -8,7 +8,9 @@ import { VoiceDetector, VoiceLevel } from '../public/vad.js';
 import { toWav } from '../public/mic.js';
 import { LESSONS } from '../public/curriculum.js';
 import { BOOKS } from '../public/books.js';
-import { finishStep, lessonStatus, monthSummary, today } from '../public/progress.js';
+import { DatabaseSync } from 'node:sqlite';
+import { Family } from '../src/family.js';
+import { finishStep, lessonStatus, mergeKid, monthSummary, today } from '../public/progress.js';
 import files from '../dist/files.js';
 
 const chat = { lessonId: 'w1d2', step: 2, messages: [{ role: 'ai', text: 'Who is Mia?' }, { role: 'child', text: '여자아이야' }] };
@@ -281,4 +283,26 @@ test('진도: 날짜별 기록, 처음 끝낸 날, 예전 기록', () => {
   assert.deepEqual(lessonStatus(kid, b), { done: true, date: null, steps: 3, total: 3 });
   assert.deepEqual(monthSummary(kid, 2026, 11), { days: 2, sec: 120 });
   assert.deepEqual(monthSummary(kid, 2027, 0), { days: 1, sec: 0 });
+});
+
+test('가족 진도: 기기별 저장, 반복 전송해도 중복 없음, 잘못된 기록 거부', async () => {
+  const db = new DatabaseSync(':memory:');
+  const exec = (sql, ...args) => { const rows = db.prepare(sql).all(...args); return { toArray: () => rows }; };
+  const family = new Family({ storage: { sql: { exec } } });
+  const FAMILY = { idFromName: (n) => n, get: () => ({ fetch: (url, init) => family.fetch(new Request(url, init)) }) };
+  const { post } = setup([good], { FAMILY });
+  const day = (sec, steps) => ({ '2026-12-22': { sec, say: 1, read: 2, steps } });
+  const send = async (device, name, log, done = []) => (await (await post('sync', { device, kids: [{ name, done, log }] })).json()).kids;
+  await send('tablet-aaa', 'Star', day(60, { w1d1: 1 }));
+  await send('tablet-aaa', 'Star', day(120, { w1d1: 2 }));
+  await send('tablet-bbb', 'Star', day(30, { w1d1: 3 }), ['w1d1']);
+  const kids = await send('tablet-ccc', 'Moon', {});
+  assert.deepEqual(kids.map((k) => k.name), ['Star', 'Moon']);
+  const all = mergeKid('Star', null, kids[0], 'tablet-ccc');
+  assert.deepEqual(all, { name: 'Star', done: ['w1d1'], log: { '2026-12-22': { sec: 150, say: 2, read: 4, steps: { w1d1: 3 } } } });
+  // 이 기기 기록은 서버에 저장된 옛 값 대신 최신 값 사용
+  assert.equal(mergeKid('Star', { done: [], log: day(200, {}) }, kids[0], 'tablet-aaa').log['2026-12-22'].sec, 230);
+  const bad = [{}, { device: 'x', kids: [] }, { device: 'tablet-aaa', kids: [{ name: '', done: [] }] }, { device: 'tablet-aaa', kids: [{ name: 'A', done: [], log: { x: {} } }] }];
+  for (const body of bad) assert.equal((await post('sync', body)).status, 400);
+  assert.equal((await post('sync', { device: 'tablet-aaa', kids: [] }, '틀림')).status, 401);
 });

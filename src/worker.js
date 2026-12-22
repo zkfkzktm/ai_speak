@@ -2,9 +2,11 @@
 import { streamTutor, BadRequest } from './tutor.js';
 import { transcribe } from './stt.js';
 import { synthesize } from './tts.js';
+import { Family, cleanSync } from './family.js';
 import files from '../dist/files.js';
 
 const MAX_JSON = 32 * 1024;
+const MAX_SYNC = 512 * 1024;
 const MAX_AUDIO = 1024 * 1024; // 16kHz WAV 약 32초
 
 const json = (status, body) => Response.json(body, { status });
@@ -35,7 +37,7 @@ async function handle(request, env) {
     const content = base64 ? Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)) : body;
     return new Response(content, { headers: { 'content-type': type, 'cache-control': base64 ? 'public, max-age=604800' : 'no-cache', 'x-content-type-options': 'nosniff' } });
   }
-  if (request.method !== 'POST' || !['/api/check', '/api/chat', '/api/listen', '/api/speak'].includes(pathname)) return json(404, { error: 'not_found' });
+  if (request.method !== 'POST' || !['/api/check', '/api/chat', '/api/listen', '/api/speak', '/api/sync'].includes(pathname)) return json(404, { error: 'not_found' });
   if (!env.FAMILY_CODE) return json(503, { error: 'no_family_code' });
   const { success } = await env.LIMITER.limit({ key: request.headers.get('cf-connecting-ip') ?? 'local' });
   if (!success) return json(429, { error: 'too_fast' });
@@ -50,9 +52,14 @@ async function handle(request, env) {
   }
 
   let body;
-  const raw = await readBody(request, MAX_JSON);
+  const raw = await readBody(request, pathname === '/api/sync' ? MAX_SYNC : MAX_JSON);
   try { body = JSON.parse(new TextDecoder().decode(raw)) ?? {}; } catch { throw new BadRequest('invalid json'); }
   if (pathname === '/api/speak') return synthesize(body, env.AI);
+
+  if (pathname === '/api/sync') {
+    const family = env.FAMILY.get(env.FAMILY.idFromName('family'));
+    return json(200, await (await family.fetch('https://family/', { method: 'POST', body: JSON.stringify(cleanSync(body)) })).json());
+  }
 
   // 첫 결과 전에 실패하면 일반 오류로 응답
   const events = streamTutor(body, env.AI);
@@ -67,6 +74,8 @@ async function handle(request, env) {
     cancel: () => events.return(),
   }), { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' } });
 }
+
+export { Family };
 
 export default {
   async fetch(request, env) {

@@ -32,3 +32,17 @@ export function monthSummary(kid, year, month) {
 }
 
 export const minutes = (sec) => (sec > 0 && sec < 60 ? '1분 미만' : `${Math.round(sec / 60)}분`);
+
+// 이 기기 기록(local)과 다른 기기 기록(remote)을 합친 한 아이의 전체 기록
+export function mergeKid(name, local, remote, device) {
+  const log = {};
+  const logs = Object.entries(remote?.logs ?? {}).filter(([id]) => id !== device || !local).map(([, l]) => l);
+  for (const source of [local?.log ?? {}, ...logs]) {
+    for (const [day, e] of Object.entries(source)) {
+      const sum = (log[day] ??= { sec: 0, say: 0, read: 0, steps: {} });
+      for (const key of ['sec', 'say', 'read']) sum[key] += e[key];
+      for (const [id, n] of Object.entries(e.steps)) sum.steps[id] = Math.max(sum.steps[id] ?? 0, n);
+    }
+  }
+  return { name, done: [...new Set([...(local?.done ?? []), ...(remote?.done ?? [])])], log };
+}

@@ -7,6 +7,9 @@
   "ai": { "binding": "AI" },
   // 같은 주소에서 1분에 90번까지. 암호 추측과 과다 사용 방지
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 90, "period": 60 } }],
+  // 가족 진도 저장소
+  "durable_objects": { "bindings": [{ "name": "FAMILY", "class_name": "Family" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Family"] }],
   "workers_dev": true,
   "preview_urls": false,
   "send_metrics": false
