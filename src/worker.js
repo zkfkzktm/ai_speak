@@ -33,9 +33,9 @@ export const errorCode = (err) => (/4006|daily free allocation|neurons/i.test(er
 async function handle(request, env) {
   const { pathname, searchParams } = new URL(request.url);
   if (request.method === 'GET' && Object.hasOwn(files, pathname)) {
-    const { type, body, base64 } = files[pathname];
-    const content = base64 ? Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)) : body;
-    return new Response(content, { headers: { 'content-type': type, 'cache-control': base64 ? 'public, max-age=604800' : 'no-cache', 'x-content-type-options': 'nosniff' } });
+    const { type, body, media } = files[pathname];
+    if (media) return env[media].fetch(request);
+    return new Response(body, { headers: { 'content-type': type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' } });
   }
   if (request.method !== 'POST' || !['/api/check', '/api/chat', '/api/listen', '/api/speak', '/api/sync'].includes(pathname)) return json(404, { error: 'not_found' });
   if (!env.FAMILY_CODE) return json(503, { error: 'no_family_code' });

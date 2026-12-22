@@ -88,7 +88,12 @@
 
 ## 그림책
 
-- 글: 저작권이 끝난 고전동화와 전래동화를 쉬운 영어로 새로 씀
-- 그림: [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji)(MIT License, Copyright (c) Microsoft Corporation)로 만든 장면
+| 종류 | 글 | 그림 |
+|---|---|---|
+| 옛이야기 12권 | 저작권이 끝난 이야기를 쉬운 영어로 새로 씀 | [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji)(MIT License, Copyright (c) Microsoft Corporation) |
+| StoryWeaver 8권 | [Pratham Books StoryWeaver](https://storyweaver.org.in) 원작([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))을 짧고 쉽게 고침 | 원작 그림의 크기만 변경. 작가와 원작 링크는 `public/books.js`에 표시 |
+
 - 음성: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M)(Apache 2.0). 문장을 바꾸면 `scripts/audio.py`로 다시 만들기
-- 장면 수정: `scripts/scenes.js` 변경 후 `scripts/draw.js` 실행
+- 옛이야기 그림 수정: `scripts/scenes.js` 변경 후 `scripts/draw.js` 실행
+- StoryWeaver 그림 수정: `scripts/weaver.js` 실행
+- 그림과 음성은 Worker 크기 제한 때문에 `ai-speak-media-번호`로 나눠 배포

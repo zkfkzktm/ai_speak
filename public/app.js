@@ -271,7 +271,10 @@ function mark(who, lesson) {
 
 // ---------- 그림책 ----------
 const LEVELS = { 1: '쉬워요', 2: '보통이에요', 3: '도전!' };
-const license = () => h('p', { className: 'soft' }, '옛이야기를 쉬운 영어로 새로 썼어요. 그림: Microsoft Fluent Emoji (MIT)');
+const outside = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+const license = (b) => h('p', { className: 'soft' }, ...(b.weaver
+  ? [`${b.credit}. `, outside(b.link, 'Pratham Books StoryWeaver'), ' 그림책을 쉬운 영어로 고쳤어요. ', outside('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')]
+  : [`${b.credit}. 쉬운 영어로 새로 썼어요. 그림: Microsoft Fluent Emoji (MIT)`]));
 
 function booksScreen() {
   rest();
@@ -284,7 +287,7 @@ function booksScreen() {
         h('img', { src: b.cover, alt: '', loading: 'lazy' }),
         h('strong', {}, b.title), h('span', { className: 'soft' }, b.ko), mark(mine, b)))),
     ]).flat(),
-    license(),
+    h('p', { className: 'soft' }, '작가와 출처는 책을 다 읽으면 나와요.'),
   );
 }
 
@@ -744,8 +747,7 @@ function doneScreen(lesson) {
     h('div', { className: 'pic' }, '⭐'),
     h('h1', {}, 'Great job!'),
     h('p', {}, lesson.book ? `「${lesson.ko}」를 다 읽었어요!` : `${lesson.day}일차를 끝냈어요!`),
-    lesson.book && h('p', { className: 'soft' }, lesson.credit),
-    lesson.book && license(),
+    lesson.book && license(lesson),
     phrases.length > 0 && h('div', { className: 'list' },
       h('p', { className: 'soft' }, '내가 말하고 싶었던 표현'),
       phrases.map((p) => button(`🔊 ${p.en}`, () => speak(p.en)))),

@@ -7,8 +7,10 @@
     "node": ">=22.19"
   },
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "predev": "node scripts/bundle.js",
+    "dev": "wrangler dev -c wrangler.jsonc -c dist/media-1/wrangler.json -c dist/media-2/wrangler.json -c dist/media-3/wrangler.json -c dist/media-4/wrangler.json",
+    "predeploy": "node scripts/bundle.js",
+    "deploy": "for d in dist/media-*/; do wrangler deploy -c \"${d}wrangler.json\" || exit 1; done; wrangler deploy",
     "pretest": "node scripts/bundle.js",
     "test": "node --test"
   },

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import worker, { errorCode } from '../src/worker.js';
 import { buildMessages, earlyReply, parseReply } from '../src/tutor.js';
 import { cleanTranscript } from '../src/stt.js';
@@ -257,7 +258,7 @@ test('AI가 표시한 topic과 부적절한 답변은 한 글자도 먼저 보�
 test('그림책: 모든 쪽에 그림과 뜻, 책 내용으로 대화', () => {
   const used = new Set();
   for (const b of BOOKS) {
-    for (const src of [b.cover, ...b.steps[0].story.pages.map((p) => p.img)]) { assert.ok(files[`/${src}`]?.base64, src); used.add(`/${src}`); }
+    for (const src of [b.cover, ...b.steps[0].story.pages.map((p) => p.img)]) { assert.ok(files[`/${src}`]?.media, src); used.add(`/${src}`); }
     for (const p of b.steps[0].story.pages) assert.ok(p.en && p.ko);
     const [system] = buildMessages({ lessonId: b.id, step: 1, messages: [{ role: 'child', text: 'Hi' }] });
     assert.ok(system.content.includes(b.steps[0].story.pages.at(-1).en));
@@ -267,7 +268,13 @@ test('그림책: 모든 쪽에 그림과 뜻, 책 내용으로 대화', () => {
 });
 
 test('그림 파일 전달', async () => {
-  const res = await worker.fetch(new Request(`https://x.dev/${BOOKS[0].cover}`), {});
+  const parts = [...new Set(Object.values(files).map((f) => f.media).filter(Boolean))];
+  const bound = [...(await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8')).matchAll(/"(MEDIA_\d+)"/g)].map((m) => m[1]);
+  assert.deepEqual(parts.sort(), bound.sort());
+  const env = {};
+  for (const name of parts) env[name] = (await import(`../dist/media-${name.slice(6)}/index.js`)).default;
+  for (const [path, f] of Object.entries(files)) if (f.media) assert.equal((await worker.fetch(new Request(`https://x.dev${path}`), env)).status, 200, path);
+  const res = await worker.fetch(new Request(`https://x.dev/${BOOKS[0].cover}`), env);
   assert.equal(res.headers.get('content-type'), 'image/webp');
   assert.equal(new TextDecoder().decode((await res.arrayBuffer()).slice(8, 12)), 'WEBP');
 });

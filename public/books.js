@@ -1,9 +1,10 @@
-// 그림책. 저작권이 끝난 고전동화와 전래동화를 쉬운 영어로 새로 씀
-// 그림: scripts/scenes.js의 장면을 scripts/draw.js로 그린 books/이름-쪽.webp
-const book = ({ key, icon, level, title, ko, cover, from, pages, opener, hint, talk }) => {
+// 그림책 두 종류. 그림은 books/이름-쪽.webp
+// book: 저작권이 끝난 옛이야기를 새로 씀. 그림은 scripts/draw.js로 생성
+// weaver: Pratham Books StoryWeaver의 그림책(CC BY 4.0). 그림은 scripts/weaver.js로 변환
+const book = ({ key, icon, level, title, ko, cover, from, credit = `원작: ${from}`, link, pages, opener, hint, talk }) => {
   const story = { title, pages: pages.map(([en, meaning], i) => ({ en, ko: meaning, img: `books/${key}-${i + 1}.webp` })) };
   return {
-    id: `b${key}`, book: true, icon, level, title, ko, cover: `books/${key}-${cover}.webp`, credit: `원작: ${from}`,
+    id: `b${key}`, book: true, icon, level, title, ko, cover: `books/${key}-${cover}.webp`, credit, link,
     steps: [
       { type: 'story', title, icon: '📖', story },
       {
@@ -14,6 +15,8 @@ const book = ({ key, icon, level, title, ko, cover, from, pages, opener, hint, t
     ],
   };
 };
+
+const weaver = ({ link, ...rest }) => ({ ...book({ ...rest, link: `https://storyweaver.org.in/stories/${link}` }), weaver: true });
 
 export const BOOKS = [
   book({
@@ -195,5 +198,144 @@ export const BOOKS = [
     ],
     opener: ['Knock, knock! Who is at the door? Mother or a tiger?', '똑똑! 문 앞에 누가 있어? 엄마야, 호랑이야?'], hint: ['A tiger!', '호랑이야!'],
     talk: 'do they like the sun or the moon, are tigers scary. If it fits, say we do not open the door to strangers.',
+  }),
+  // StoryWeaver 그림책. 원작 문장을 짧고 쉽게 고침
+  weaver({
+    key: 'king', icon: '🤴', level: 1, title: 'Fat King, Thin Dog', ko: '뚱뚱한 왕과 날씬한 개', cover: 2,
+    credit: '글·그림: Parismita', link: '7-fat-king-thin-dog',
+    pages: [
+      ['This is a fat king.', '뚱뚱한 왕이에요.'],
+      ['The king has a thin dog. They go for a walk.', '왕에게는 날씬한 개가 있어요. 둘은 산책을 가요.'],
+      ['The dog sees a bird. The dog runs after the bird.', '개가 새를 봐요. 개가 새를 쫓아가요.'],
+      ['The king runs after the dog.', '왕은 개를 쫓아가요.'],
+      ['They run and run for many days.', '둘은 며칠 동안 달리고 또 달려요.'],
+      ['The king catches the dog!', '왕이 개를 잡아요!'],
+      ['Look! Now the king is thin, too.', '보세요! 이제 왕도 날씬해요.'],
+    ],
+    opener: ['Run, king, run! What does the dog run after? A bird or a cat?', '달려요, 왕님! 개는 무엇을 쫓아가? 새야, 고양이야?'], hint: ['A bird.', '새야.'],
+    talk: 'do they like running, do they want a dog, where they go for a walk. Never comment on the body or weight of the child or other real people.',
+  }),
+  weaver({
+    key: 'rain', icon: '🌧️', level: 1, title: 'Rain, Rain', ko: '비야, 비야', cover: 11,
+    credit: "글: Sanjiv Jaiswal 'Sanjay', 그림: Ajit Narayan, 영어 번역: Manisha Chaudhry", link: '695-barsaa-baadal',
+    pages: [
+      ['A happy cloud is in the sky.', '행복한 구름이 하늘에 있어요.'],
+      ['"Please rain," says the peacock. "I will dance for you."', '"비를 내려 줘." 공작새가 말해요. "너를 위해 춤을 출게."'],
+      ['"Please rain," says the fish. "I need more water."', '"비를 내려 줘." 물고기가 말해요. "물이 더 필요해."'],
+      ['"Please rain," says the farmer. "I want to plant seeds."', '"비를 내려 다오." 농부 아저씨가 말해요. "씨앗을 심고 싶구나."'],
+      ['"Please rain," says a boy. "I want to play with my paper boat."', '"비를 내려 줘." 남자아이가 말해요. "종이배를 갖고 놀고 싶어."'],
+      ['Drip, drop! The cloud makes rain.', '똑, 똑! 구름이 비를 내려요.'],
+      ['The peacock dances.', '공작새가 춤을 춰요.'],
+      ['The fish jumps. It is happy.', '물고기가 뛰어올라요. 행복해요.'],
+      ['The farmer plants seeds.', '농부 아저씨가 씨앗을 심어요.'],
+      ['Splish, splash! The boys play in the water.', '첨벙첨벙! 남자아이들이 물에서 놀아요.'],
+      ['The cloud says goodbye. "Bye-bye, cloud!"', '구름이 작별 인사를 해요. "잘 가, 구름아!"'],
+    ],
+    opener: ['Drip, drop! Who dances in the rain? The peacock or the fish?', '똑, 똑! 빗속에서 누가 춤을 춰? 공작새야, 물고기야?'], hint: ['The peacock.', '공작새야.'],
+    talk: 'do they like rain, what they do on a rainy day.',
+  }),
+  weaver({
+    key: 'deer', icon: '🦌', level: 1, title: 'Smile, Please!', ko: '웃어 봐, 아기 사슴아', cover: 2,
+    credit: "글: Sanjiv Jaiswal 'Sanjay', 그림: Ajit Narayan, 영어 번역: Manisha Chaudhry", link: '1-veh-hans-diyaa',
+    pages: [
+      ['A little deer runs in the forest.', '아기 사슴이 숲에서 달려요.'],
+      ['He is faster than the rabbit.', '토끼보다 빨라요.'],
+      ['He is faster than the elephant.', '코끼리보다 빨라요.'],
+      ['He jumps over the water.', '물을 뛰어넘어요.'],
+      ['Oh no! He falls down on a big rock.', '어떡해! 커다란 바위에 걸려 넘어져요.'],
+      ['He cries and cries.', '아기 사슴은 울고 또 울어요.'],
+      ['Monkey helps his leg. He still cries.', '원숭이가 다리를 주물러 줘요. 그래도 울어요.'],
+      ['Bear gives him a big hug. He still cries.', '곰이 꼭 안아 줘요. 그래도 울어요.'],
+      ['His mother comes. "Bad rock! Let\'s hit the rock!"', '엄마가 와요. "나쁜 바위! 우리가 때려 주자!"'],
+      ['"No, Mom! Then the rock will cry, too!" They laugh and laugh.', '"안 돼요, 엄마! 그러면 바위도 울 거예요!" 둘은 웃고 또 웃어요.'],
+    ],
+    opener: ['Oh no, the little deer cries! Who gives him a hug? The bear or the rabbit?', '어떡해, 아기 사슴이 울어! 누가 안아 줬어? 곰이야, 토끼야?'], hint: ['The bear.', '곰이야.'],
+    talk: 'what makes them smile, what they do when a friend cries.',
+  }),
+  weaver({
+    key: 'play', icon: '🐘', level: 2, title: 'Playtime', ko: '코끼리와 토끼의 놀이', cover: 4,
+    credit: "글: Sanjiv Jaiswal 'Sanjay', 그림: Ajit Narayan, 영어 번역: Manisha Chaudhry", link: '335-khel-khel-mein',
+    pages: [
+      ['Golu is a big elephant. Chhotu is a small rabbit.', '골루는 커다란 코끼리예요. 초투는 작은 토끼예요.'],
+      ['They are friends. "Let\'s play a new game!" says Golu.', '둘은 친구예요. "새로운 놀이를 하자!" 골루가 말해요.'],
+      ['"Sit down, Golu. I can jump on your back!"', '"앉아 봐, 골루. 내가 네 등에 뛰어오를게!"'],
+      ['Thump! "Wow!" says Golu. "Now it is my turn!"', '쿵! "와!" 골루가 말해요. "이제 내 차례야!"'],
+      ['"Your turn? But you are too big!" says Chhotu.', '"네 차례라고? 하지만 너는 너무 커!" 초투가 말해요.'],
+      ['"Look! I can jump like this!" says Golu.', '"봐! 나는 이렇게 뛸 수 있어!" 골루가 말해요.'],
+      ['Thud, thud, thud! Coconuts fall on his head.', '쿵, 쿵, 쿵! 코코넛이 골루 머리에 떨어져요.'],
+      ['Golu is scared. He runs away.', '골루는 무서워요. 도망을 가요.'],
+      ['Then a small coconut falls on Chhotu. Ouch!', '그때 작은 코코넛이 초투에게 떨어져요. 아야!'],
+      ['"A coconut is okay," says Chhotu. "An elephant is not!"', '"코코넛은 괜찮아." 초투가 말해요. "코끼리는 안 돼!"'],
+    ],
+    opener: ['What a funny game! Who is big? The elephant or the rabbit?', '정말 재미있는 놀이야! 누가 커? 코끼리야, 토끼야?'], hint: ['The elephant is big.', '코끼리가 커.'],
+    talk: 'games they play with friends, can they jump high.',
+  }),
+  weaver({
+    key: 'moon', icon: '🧢', level: 2, title: 'The Moon and the Cap', ko: '달님과 모자', cover: 7,
+    credit: '글: Rohini Nilekani, 그림: Angie & Upesh', link: '234-the-moon-and-the-cap',
+    pages: [
+      ['We go to a big market with Mom and Dad.', '우리는 엄마 아빠와 큰 시장에 가요.'],
+      ['I get a blue cap. My brother gets star glasses.', '나는 파란 모자를 받아요. 남동생은 별 안경을 받아요.'],
+      ['A strong wind comes. My cap flies away!', '센 바람이 불어요. 내 모자가 날아가요!'],
+      ['Oh no! My cap is up in a tall tree.', '어떡해! 내 모자가 높은 나무 위에 있어요.'],
+      ['I cry and cry. I don\'t eat my dinner.', '나는 울고 또 울어요. 저녁도 안 먹어요.'],
+      ['At night, the moon comes up. It sees my cap.', '밤에 달이 떠올라요. 달이 내 모자를 봐요.'],
+      ['The moon wears my cap and smiles. I smile, too.', '달이 내 모자를 쓰고 웃어요. 나도 웃어요.'],
+      ['Mom gives me a new red cap. "It is from the moon," she says.', '엄마가 새 빨간 모자를 줘요. "달님이 보냈단다." 엄마가 말해요.'],
+      ['Now the moon and I both have caps. We are happy.', '이제 달과 나는 둘 다 모자가 있어요. 우리는 행복해요.'],
+      ['Does the sun want a cap, too?', '해님도 모자를 갖고 싶을까요?'],
+    ],
+    opener: ['The moon looks so cute! What does the moon wear? A cap or glasses?', '달이 정말 귀여워! 달은 무엇을 썼어? 모자야, 안경이야?'], hint: ['A cap.', '모자야.'],
+    talk: 'what color cap they like, something they lost, what they want to give the moon.',
+  }),
+  weaver({
+    key: 'bed', icon: '🛏️', level: 2, title: 'Under My Bed', ko: '침대 밑에 호랑이가 있어요', cover: 1,
+    credit: '글: Anupa Lal, 그림: Suvidha Mistry', link: '1029-under-my-bed',
+    pages: [
+      ['I wake up at night. I look under my bed for my shoes.', '나는 밤에 깨요. 신발을 찾으려고 침대 밑을 봐요.'],
+      ['Oh no! There is a tiger under my bed!', '어떡해! 침대 밑에 호랑이가 있어요!'],
+      ['What can I do?', '어떻게 하지?'],
+      ['Can I call Mom? But the tiger may roar!', '엄마를 부를까? 하지만 호랑이가 으르렁거릴지도 몰라!'],
+      ['Can I go back to sleep? No, I can\'t.', '다시 잘까? 아니, 잘 수가 없어요.'],
+      ['The light is on. Mom is at the door.', '불이 켜져요. 엄마가 문 앞에 있어요.'],
+      ['"Are you okay?" asks Mom.', '"괜찮니?" 엄마가 물어요.'],
+      ['"There is a tiger!" I say. Mom pulls it out.', '"호랑이가 있어요!" 내가 말해요. 엄마가 호랑이를 꺼내요.'],
+      ['It is not a tiger. It is my yellow and black sweater!', '호랑이가 아니에요. 노랗고 까만 내 스웨터예요!'],
+      ['Mom gives me a big hug. I am not scared now.', '엄마가 나를 꼭 안아 줘요. 이제 무섭지 않아요.'],
+      ['Good night! I want to see real tigers in my dream.', '잘 자요! 꿈에서 진짜 호랑이를 보고 싶어요.'],
+    ],
+    opener: ['Oh! What was under the bed? A real tiger or a sweater?', '앗! 침대 밑에 뭐가 있었어? 진짜 호랑이야, 스웨터야?'], hint: ['A sweater.', '스웨터야.'],
+    talk: 'what is under their bed, what they saw in a dream, what helps them when they are scared.',
+  }),
+  weaver({
+    key: 'spot', icon: '🌵', level: 3, title: 'Spot and Spike', ko: '동글이와 뾰족이', cover: 1,
+    credit: '글: Natasha Sharma, 그림: Archana Sreenivasan', link: '1233-spot-and-spike',
+    pages: [
+      ['Spot is round. Spike is pointy. They are at a party.', '스팟은 동그래요. 스파이크는 뾰족해요. 둘은 파티에 왔어요.'],
+      ['"You are a boring circle," says Spike. "I am strong and scary!"', '"너는 심심한 동그라미야." 스파이크가 말해요. "나는 힘세고 무섭지!"'],
+      ['"Look over there! A shark!" says Spot.', '"저기 봐! 상어야!" 스팟이 말해요.'],
+      ['Spike looks for the shark. Spot puts red dots on the cake.', '스파이크가 상어를 찾아요. 스팟은 케이크에 빨간 점을 찍어요.'],
+      ['"Where is the shark? I can\'t see it," says Spike.', '"상어가 어디 있어? 안 보이는데." 스파이크가 말해요.'],
+      ['Then Spike sees his cake. "Eek! Red spots!"', '그때 스파이크가 케이크를 봐요. "으악! 빨간 점들이다!"'],
+      ['"Spots are scary!" says Spike. Spot laughs and laughs.', '"점은 무서워!" 스파이크가 말해요. 스팟은 웃고 또 웃어요.'],
+    ],
+    opener: ['Hee hee! Spot is so funny. What is on the cake? Red spots or a shark?', '히히! 스팟은 정말 웃겨. 케이크 위에 뭐가 있어? 빨간 점이야, 상어야?'], hint: ['Red spots.', '빨간 점이야.'],
+    talk: 'what cake they like, a funny trick, how we feel when a friend says we are boring.',
+  }),
+  weaver({
+    key: 'cat', icon: '🐈‍⬛', level: 3, title: "It's All the Cat's Fault!", ko: '다 고양이 때문이에요!', cover: 1,
+    credit: '글: Anushka Ravishankar, 그림: Priya Kuriyan', link: '1281-it-s-all-the-cat-s-fault',
+    pages: [
+      ['"Where is your homework?" "Miss, it is all the cat\'s fault!"', '"숙제는 어디 있니?" "선생님, 다 고양이 때문이에요!"'],
+      ['The cat was up in a tree. I got a ladder to help her.', '고양이가 나무 위에 있었어요. 도와주려고 사다리를 가져왔어요.'],
+      ['The ladder broke, so I fixed it. Bang, bang! The baby woke up.', '사다리가 부러져서 고쳤어요. 쾅, 쾅! 아기가 깼어요.'],
+      ['Mom ran to the baby. Then a monkey came into the kitchen.', '엄마가 아기에게 달려갔어요. 그때 원숭이가 부엌에 들어왔어요.'],
+      ['The monkey ate all our food!', '원숭이가 우리 음식을 다 먹었어요!'],
+      ['So Dad bought some chicken. A dog followed him home.', '그래서 아빠가 치킨을 샀어요. 개가 집까지 따라왔어요.'],
+      ['And the dog ate my homework!', '그리고 그 개가 제 숙제를 먹었어요!'],
+      ['"So the dog ate it?" "Yes, Miss. It is all the cat\'s fault!"', '"그러니까 개가 먹었다고?" "네, 선생님. 다 고양이 때문이에요!"'],
+    ],
+    opener: ['Oh no, the homework! Who ate it? The dog or the monkey?', '어떡해, 숙제가! 누가 먹었어? 개야, 원숭이야?'], hint: ['The dog ate it.', '개가 먹었어.'],
+    talk: 'do they have homework, what the monkey ate, do they believe the boy.',
   }),
 ];
