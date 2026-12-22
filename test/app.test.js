@@ -6,6 +6,7 @@ import { buildMessages, parseReply } from '../tutor.js';
 import { cleanTranscript } from '../stt.js';
 import { VoiceDetector } from '../public/vad.js';
 import { toWav } from '../public/mic.js';
+import { checkText } from '../safety.js';
 import { LESSONS } from '../public/curriculum.js';
 
 const listen = (server, t) => new Promise((ok) => {
@@ -177,4 +178,29 @@ test('WAV 변환: 16kHz, 16비트, 모노', async () => {
   assert.equal(b.toString('latin1', 0, 4), 'RIFF');
   assert.equal(b.readUInt32LE(24), 16000);
   assert.equal(b.length, 44 + 16000 * 2);
+});
+
+// ---------- 대화 제한 ----------
+const say = (text) => ({ ...chat, messages: [{ role: 'child', text }] });
+
+test('금지 표현은 AI에 보내지 않음', async (t) => {
+  const { calls, post } = await setup(t, [good]);
+  for (const [text, kind] of [['야 씨발', 'off'], ['what is sex', 'off'], ['내 번호는 010-1234-5678', 'private'], ['죽고 싶어', 'danger']]) {
+    const data = await (await post(say(text))).json();
+    assert.equal(data.blocked, kind, text);
+    assert.ok(data.reply && data.replyKo && data.note);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('평범한 말은 통과', () => {
+  for (const text of ['강아지 새끼야', '보지 마', '자지 마', 'I have a class', 'We are in the grass', '다시 발로 차', '똥 방귀', 'I am 9', 'The dragon is dead', '시발점']) assert.equal(checkText(text), null, text);
+});
+
+test('AI가 표시한 topic과 부적절한 답변 교체', async (t) => {
+  const make = (o) => JSON.stringify({ topic: 'ok', reply: 'Hi!', ...o });
+  const { post } = await setup(t, [make({ topic: 'danger' }), make({ topic: 'off' }), make({ reply: 'Go to https://x.com' }), make({ hint_en: 'shit' }), make({ topic: 'constructor' })]);
+  const got = [];
+  for (let i = 0; i < 5; i++) got.push((await (await post(say('hello'))).json()).blocked);
+  assert.deepEqual(got, ['danger', 'off', 'off', 'off', undefined]);
 });

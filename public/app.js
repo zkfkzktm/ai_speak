@@ -214,6 +214,7 @@ function chatStep(header, lesson, index, step, next) {
   let hint = step.hint;
   let turns = 0;
   let idles = 0; // 연속으로 조용했던 횟수
+  let blocks = 0; // 연속으로 제한된 횟수
   let misses = 0; // 연속으로 못 알아들은 횟수
   let run = 0; // 새 동작마다 증가. 이전 동작의 늦은 결과 무시용
   let state = '';
@@ -348,6 +349,20 @@ function chatStep(header, lesson, index, step, next) {
       return pause(explain(err, '연결이 잘 안 됐어요. "보내기"를 눌러 다시 해 봐요.'));
     }
     if (stale(r)) return void bubble.remove();
+    if (data.blocked) {
+      // 제한된 말은 대화 기록과 내 표현에 남기지 않고, 하던 질문으로 복귀
+      bubble.firstChild.textContent = '🙊';
+      aiBubble(data.reply, data.replyKo);
+      note.textContent = data.note;
+      if (data.blocked === 'danger' || ++blocks >= 3) {
+        blocks = 0;
+        pause(data.note);
+        speak(data.reply);
+        return;
+      }
+      return say(`${data.reply} ${messages.at(-1).text}`);
+    }
+    blocks = 0;
     if (data.saidEn) {
       message.text = data.saidEn;
       bubble.append(h('div', { className: 'said' },
