@@ -1,6 +1,7 @@
 // 화면과 음성 처리. 학습 기록은 이 태블릿(localStorage)에만 저장
 import { WEEK, LESSONS } from './curriculum.js';
 import * as mic from './mic.js';
+import * as voice from './voice.js';
 
 const app = document.getElementById('app');
 
@@ -8,7 +9,7 @@ const app = document.getElementById('app');
 const load = () => {
   try { return JSON.parse(localStorage.getItem('aispeak')) ?? {}; } catch { return {}; }
 };
-const store = { kids: [], code: '', slow: false, wait: 2, ...load() };
+const store = { kids: [], code: '', slow: false, wait: 2, voice: 'luna', ...load() };
 const save = () => localStorage.setItem('aispeak', JSON.stringify(store));
 let kid = null; // { name, done: [수업 id], phrases: [{ ko, en }] }
 
@@ -25,30 +26,16 @@ let screenId = 0;
 function show(...children) {
   screenId++;
   mic.cancel();
-  window.speechSynthesis?.cancel();
+  voice.stop();
   app.replaceChildren(...children.flat().filter(Boolean));
 }
 
 // ---------- 말하기 ----------
-// 다 읽으면 완료되는 Promise 반환. 끝 신호가 안 오는 기기는 예상 시간으로 처리
-let endSpeech = () => {};
-function speak(text, slow = store.slow) {
-  const synth = window.speechSynthesis;
-  endSpeech();
-  if (!synth) return Promise.resolve();
-  synth.cancel();
-  return new Promise((resolve) => {
-    const u = new SpeechSynthesisUtterance(text);
-    const timer = setTimeout(resolve, 2500 + text.length * (slow ? 170 : 120));
-    endSpeech = () => { clearTimeout(timer); resolve(); };
-    u.onend = u.onerror = endSpeech;
-    u.lang = 'en-US';
-    u.rate = slow ? 0.6 : 0.85;
-    const voice = synth.getVoices().find((v) => v.lang.replace('_', '-') === 'en-US');
-    if (voice) u.voice = voice;
-    synth.speak(u);
-  });
-}
+voice.setup({
+  fetchAudio: (text, name) => request('api/speak', JSON.stringify({ text, voice: name })),
+  getVoice: () => store.voice,
+});
+const speak = (text, slow = store.slow) => voice.speak(text, slow);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 서버 ----------
@@ -160,12 +147,26 @@ function kidsScreen() {
   );
 }
 
+// 누를 때마다 다음 목소리로 바꾸고 들려주기
+function voiceButton() {
+  const label = () => `🗣️ ${voice.VOICES.find((v) => v.id === store.voice)?.name ?? '목소리'}`;
+  const btn = button(label(), () => {
+    const i = voice.VOICES.findIndex((v) => v.id === store.voice);
+    store.voice = voice.VOICES[(i + 1) % voice.VOICES.length].id;
+    save();
+    btn.textContent = label();
+    speak("Hi! Let's talk in English!");
+  });
+  return btn;
+}
+
 function homeScreen() {
   rest();
   show(
     h('div', { className: 'row' },
       h('h1', { className: 'grow' }, `${kid.name}의 ${WEEK.number}주차`),
       h('span', { className: 'big' }, `⭐ ${kid.done.length}`),
+      voiceButton(),
       button('바꾸기', kidsScreen)),
     h('p', { className: 'soft' }, WEEK.title),
     h('div', { className: 'list' }, LESSONS.map((l) => h('button', { className: 'lesson', onclick: () => stepScreen(l, 0) },
@@ -210,7 +211,7 @@ function cardStep(header, cards, next, i = 0) {
   const read = button(label, async () => {
     if (read.classList.contains('on')) return mic.flush();
     const id = screenId;
-    window.speechSynthesis?.cancel();
+    voice.stop();
     read.classList.add('on');
     read.textContent = '👂 듣고 있어요';
     status.textContent = '';
@@ -259,6 +260,7 @@ function cardStep(header, cards, next, i = 0) {
   back.ariaLabel = '이전';
   back.disabled = i === 0;
   speak(card.en);
+  if (!last) voice.prepare(cards[i + 1].en);
 }
 
 // 자동 대화: AI가 말함 → 듣기 → 아이가 멈추면 글자로 변환 → AI 답 → 반복
@@ -304,7 +306,7 @@ function chatStep(header, lesson, index, step, next) {
   const pause = (text = '') => {
     run++;
     mic.cancel();
-    window.speechSynthesis?.cancel();
+    voice.stop();
     note.textContent = text;
     setState('pause');
   };
@@ -340,7 +342,8 @@ function chatStep(header, lesson, index, step, next) {
     const abort = new AbortController();
     const text = api('api/listen', audio, abort.signal).then((data) => data.text);
     const chat = text.then((t) => (t && !abort.signal.aborted ? ask(t, abort.signal) : null));
-    chat.catch(() => {});
+    // 읽어줄 목소리도 미리 준비
+    chat.then((c) => c?.first).then((d) => { if (d && !d.done && !abort.signal.aborted) voice.prepare(d.reply); }).catch(() => {});
     return { text, chat, cancel: () => abort.abort() };
   }
 
@@ -411,7 +414,7 @@ function chatStep(header, lesson, index, step, next) {
   async function send(text, chat = ask(text)) {
     const r = ++run;
     mic.cancel();
-    window.speechSynthesis?.cancel();
+    voice.stop();
     setState('think');
     note.textContent = '';
     const bubble = h('div', { className: 'bubble child' }, h('p', { className: 'en' }, text));

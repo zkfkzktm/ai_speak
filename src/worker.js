@@ -1,6 +1,7 @@
 // Cloudflare Worker: 접속 암호 확인 후 AI 호출. 화면 파일은 dist/files.js에서 제공
 import { streamTutor, BadRequest } from './tutor.js';
 import { transcribe } from './stt.js';
+import { synthesize } from './tts.js';
 import files from '../dist/files.js';
 
 const MAX_JSON = 32 * 1024;
@@ -33,7 +34,7 @@ async function handle(request, env) {
     const { type, body } = files[pathname];
     return new Response(body, { headers: { 'content-type': type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' } });
   }
-  if (request.method !== 'POST' || !['/api/check', '/api/chat', '/api/listen'].includes(pathname)) return json(404, { error: 'not_found' });
+  if (request.method !== 'POST' || !['/api/check', '/api/chat', '/api/listen', '/api/speak'].includes(pathname)) return json(404, { error: 'not_found' });
   if (!env.FAMILY_CODE) return json(503, { error: 'no_family_code' });
   const { success } = await env.LIMITER.limit({ key: request.headers.get('cf-connecting-ip') ?? 'local' });
   if (!success) return json(429, { error: 'too_fast' });
@@ -50,6 +51,8 @@ async function handle(request, env) {
   let body;
   const raw = await readBody(request, MAX_JSON);
   try { body = JSON.parse(new TextDecoder().decode(raw)) ?? {}; } catch { throw new BadRequest('invalid json'); }
+  if (pathname === '/api/speak') return synthesize(body, env.AI);
+
   // 첫 결과 전에 실패하면 일반 오류로 응답
   const events = streamTutor(body, env.AI);
   let next = await events.next();

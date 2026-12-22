@@ -80,7 +80,7 @@ test('암호 확인: 대문자와 띄어쓰기 무시', async () => {
 
 test('화면 파일은 암호 없이 제공, 서버 파일은 비공개', async () => {
   const get = (path) => worker.fetch(new Request(`https://x.dev${path}`), {});
-  for (const path of ['/', '/app.js', '/mic.js', '/mic-worklet.js', '/vad.js', '/curriculum.js', '/style.css']) assert.equal((await get(path)).status, 200, path);
+  for (const path of ['/', '/app.js', '/mic.js', '/mic-worklet.js', '/vad.js', '/voice.js', '/curriculum.js', '/style.css']) assert.equal((await get(path)).status, 200, path);
   assert.match((await get('/')).headers.get('content-type'), /text\/html/);
   for (const path of ['/src/worker.js', '/.dev.vars', '/constructor']) assert.equal((await get(path)).status, 404, path);
 });
@@ -127,6 +127,17 @@ test('음성 인식: 언어 자동 구분, 따라 읽기는 영어 고정', asyn
   assert.equal(calls[0].input.language, undefined);
   assert.deepEqual(new Uint8Array(Buffer.from(calls[0].input.audio, 'base64')), await wav());
   assert.equal(calls[2].input.language, 'en');
+});
+
+test('읽어주기: 음성 반환, 목록에 없는 목소리와 긴 글 거부', async () => {
+  const { calls, post } = setup([new Response('mp3')]);
+  const res = await post('speak', { text: 'Hello!', voice: 'luna' });
+  assert.equal(res.headers.get('content-type'), 'audio/mpeg');
+  assert.equal(await res.text(), 'mp3');
+  assert.equal(calls[0].input.speaker, 'luna');
+  for (const body of [{ text: 'Hi', voice: 'x' }, { text: 'Hi', voice: 'device' }, { text: 'a'.repeat(401), voice: 'luna' }, { voice: 'luna' }]) assert.equal((await post('speak', body)).status, 400);
+  assert.equal(calls.length, 1);
+  assert.equal((await setup([new Response('x', { status: 500 })]).post('speak', { text: 'Hi', voice: 'luna' })).status, 502);
 });
 
 test('다른 언어로 착각하면 한국어로 재인식', async () => {
