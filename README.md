@@ -15,7 +15,9 @@
 | 한국말로 말하기 | 언어 자동 구분, 영어로 번역해 보여주고 대화 계속 |
 | 조용할 때 | 9초 뒤 힌트 → 격려 → 자동 멈춤 |
 | 내 표현 | 한국말로 말했던 문장을 저장, 5일차 복습에 사용 |
-| 목소리 | 태블릿 기본(처음 설정), 태블릿에 설치된 영어 음성, AI 음성 5가지 중 선택 |
+| 책 읽어주기 | 끝까지 자동으로 쪽을 넘기며 읽기 |
+| 책·따라 말하기 목소리 | Kokoro 하트 음성을 미리 만들어 사용. 사용량 제한 없음 |
+| 대화 목소리 | 태블릿 기본(처음 설정), 태블릿에 설치된 영어 음성, AI 음성 5가지 중 선택 |
 
 ## 1주차
 
@@ -88,4 +90,5 @@
 
 - 글: 저작권이 끝난 고전동화와 전래동화를 쉬운 영어로 새로 씀
 - 그림: [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji)(MIT License, Copyright (c) Microsoft Corporation)로 만든 장면
+- 음성: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M)(Apache 2.0). 문장을 바꾸면 `scripts/audio.py`로 다시 만들기
 - 장면 수정: `scripts/scenes.js` 변경 후 `scripts/draw.js` 실행

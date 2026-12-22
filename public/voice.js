@@ -1,4 +1,6 @@
 // 읽어주기: 태블릿 음성 또는 AI 음성. AI 음성이 안 되면 태블릿 음성 사용. 한 번 만든 음성은 태블릿에 저장해 재사용
+import { CLIPS } from './clips.js';
+
 export const VOICES = [
   { id: 'luna', name: '루나' },
   { id: 'asteria', name: '아스테리아' },
@@ -58,13 +60,20 @@ async function load(text, voice) {
   return blob;
 }
 
+// 정해진 문장은 배포 전에 만들어 둔 음성 사용(scripts/audio.py)
+async function loadClip(name) {
+  const res = await fetch(`audio/${name}.mp3`);
+  return res.ok ? res.blob() : null;
+}
+
 // 미리 만들기. 같은 문장을 동시에 두 번 요청하지 않음
 export function prepare(text) {
+  const clip = Object.hasOwn(CLIPS, text) ? CLIPS[text] : null;
   const voice = getVoice();
-  if (voice.startsWith(DEVICE) || !text) return Promise.resolve(null);
-  const key = `${voice}|${text}`;
+  if (!text || (!clip && voice.startsWith(DEVICE))) return Promise.resolve(null);
+  const key = clip ?? `${voice}|${text}`;
   if (!pending.has(key)) {
-    pending.set(key, load(text, voice).catch(() => null).finally(() => pending.delete(key)));
+    pending.set(key, (clip ? loadClip(clip) : load(text, voice)).catch(() => null).finally(() => pending.delete(key)));
   }
   return pending.get(key);
 }
@@ -86,17 +95,17 @@ export async function speak(text, slow = false) {
   await new Promise((resolve) => {
     const timer = setTimeout(resolve, 3000 + text.length * (slow ? 170 : 120));
     finish = () => { clearTimeout(timer); resolve(); };
-    if (blob) playClip(blob, slow).catch(() => { if (id === current) playDevice(text, slow); });
+    if (blob) playClip(blob, Object.hasOwn(CLIPS, text) ? (slow ? 0.8 : 1) : (slow ? 0.7 : 0.92)).catch(() => { if (id === current) playDevice(text, slow); });
     else playDevice(text, slow);
   });
 }
 
-function playClip(blob, slow) {
+function playClip(blob, rate) {
   const url = URL.createObjectURL(blob);
   const done = finish;
   player.src = url;
   player.preservesPitch = true;
-  player.playbackRate = slow ? 0.7 : 0.92;
+  player.playbackRate = rate;
   player.onended = () => { URL.revokeObjectURL(url); done(); };
   return player.play();
 }

@@ -62,3 +62,5 @@ button:focus-visible, input:focus-visible { outline: 4px solid var(--sun); outli
 .detail { display: grid; gap: 8px; }
 .line { padding: 6px 0; border-top: 1px solid var(--line); flex-wrap: nowrap; }
 @media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+.reading { color: var(--blue); }
+[hidden] { display: none !important; }

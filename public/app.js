@@ -235,7 +235,7 @@ function voiceScreen() {
   draw();
   show(
     h('div', { className: 'row' }, button('←', homeScreen), h('h1', { className: 'grow' }, '🗣️ 목소리 고르기')),
-    h('p', { className: 'soft' }, '눌러서 들어 보고, 마음에 드는 것에서 ← 를 눌러요.'),
+    h('p', { className: 'soft' }, 'AI와 대화할 때 쓰는 목소리예요. 책과 따라 말하기는 항상 하트 목소리로 읽어요.'),
     list,
   );
   // 음성 목록이 늦게 준비되는 기기 대응
@@ -418,11 +418,13 @@ function cardStep(header, cards, next, i = 0) {
   };
   // 듣는 중에 태블릿 목소리가 녹음되지 않게 취소
   const play = (slow) => { mic.cancel(); speak(card.en, slow); };
+  const picture = card.pic || card.img; // 이야기 쪽
   show(header,
     h('div', { className: 'stage card' },
       card.pic && h('div', { className: 'pic' }, card.pic), card.img && h('img', { className: 'page', src: card.img, alt: '' }), sentence, ko,
       h('div', { className: 'row center' },
         button('🔊 듣기', () => play()),
+        picture && button('▶️ 끝까지 듣기', () => readAll(header, cards, next, i)),
         button('🐢 천천히 듣기', () => play(true)),
         button('🇰🇷 뜻', () => { ko.hidden = !ko.hidden; })),
       status),
@@ -438,6 +440,50 @@ function cardStep(header, cards, next, i = 0) {
     voice.prepare(cards[i + 1].en);
     if (cards[i + 1].img) new Image().src = cards[i + 1].img;
   }
+}
+
+// 책을 지금 쪽부터 끝까지 자동으로 읽어주기
+async function readAll(header, cards, next, i) {
+  const back = () => { rest(); studying = true; cardStep(header, cards, next, i); };
+  const image = h('img', { className: 'page', alt: '' });
+  const pic = h('div', { className: 'pic' });
+  const sentence = h('p', {});
+  const ko = h('p', { className: 'soft' });
+  const place = h('span', { className: 'soft' });
+  show(header,
+    h('div', { className: 'stage card' }, pic, image, sentence, ko, place),
+    h('div', { className: 'row' }, button('⏸️ 멈추기', back, 'mic en')));
+  const id = screenId;
+  onHide = () => { if (id === screenId) back(); };
+  keepAwake();
+  for (;;) {
+    const card = cards[i];
+    pic.textContent = card.pic ?? '';
+    pic.hidden = !card.pic;
+    image.hidden = !card.img;
+    if (card.img) image.src = card.img;
+    sentence.className = `reading ${card.en.length > 60 ? 'big long' : 'big'}`;
+    sentence.textContent = card.en;
+    ko.textContent = card.ko;
+    place.textContent = `${i + 1} / ${cards.length}`;
+    if (cards[i + 1]) { voice.prepare(cards[i + 1].en); if (cards[i + 1].img) new Image().src = cards[i + 1].img; }
+    active();
+    await speak(card.en);
+    if (id !== screenId) return;
+    await sleep(1200);
+    if (id !== screenId) return;
+    if (i === cards.length - 1) break;
+    i++;
+  }
+  // 다 들은 뒤 첫 쪽부터 따라 읽기 또는 다음 활동
+  rest();
+  studying = true;
+  show(header,
+    h('div', { className: 'stage card' }, h('div', { className: 'pic' }, '👏'), h('h2', {}, '끝까지 잘 들었어요!'), h('p', {}, '이제 한 쪽씩 따라 읽어 볼까요?')),
+    h('div', { className: 'row' },
+      button('🔁 한 번 더 듣기', () => readAll(header, cards, next, 0)),
+      button('🎤 따라 읽기', () => cardStep(header, cards, next), 'mic en'),
+      button('다음 활동 →', next)));
 }
 
 // 자동 대화: AI가 말함 → 듣기 → 아이가 멈추면 글자로 변환 → AI 답 → 반복

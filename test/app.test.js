@@ -6,7 +6,8 @@ import { cleanTranscript } from '../src/stt.js';
 import { checkText } from '../src/safety.js';
 import { VoiceDetector, VoiceLevel } from '../public/vad.js';
 import { toWav } from '../public/mic.js';
-import { LESSONS } from '../public/curriculum.js';
+import { FIXED, LESSONS } from '../public/curriculum.js';
+import { CLIPS } from '../public/clips.js';
 import { BOOKS } from '../public/books.js';
 import { DatabaseSync } from 'node:sqlite';
 import { Family } from '../src/family.js';
@@ -305,4 +306,9 @@ test('가족 진도: 기기별 저장, 반복 전송해도 중복 없음, 잘못
   const bad = [{}, { device: 'x', kids: [] }, { device: 'tablet-aaa', kids: [{ name: '', done: [] }] }, { device: 'tablet-aaa', kids: [{ name: 'A', done: [], log: { x: {} } }] }];
   for (const body of bad) assert.equal((await post('sync', body)).status, 400);
   assert.equal((await post('sync', { device: 'tablet-aaa', kids: [] }, '틀림')).status, 401);
+});
+
+test('미리 만든 음성: 모든 정해진 문장에 있고 남는 파일 없음', () => {
+  assert.deepEqual(Object.keys(CLIPS).sort(), [...FIXED].sort());
+  assert.deepEqual(Object.keys(files).filter((f) => f.endsWith('.mp3')).sort(), Object.values(CLIPS).map((n) => `/audio/${n}.mp3`).sort());
 });

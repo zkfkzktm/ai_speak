@@ -119,3 +119,6 @@ export const LESSONS = [
 ];
 
 export const findStep = (lessonId, step) => [...LESSONS, ...BOOKS].find((l) => l.id === lessonId)?.steps[step];
+
+// 항상 같은 문장. 미리 만든 음성으로 읽어줌
+export const FIXED = [...new Set([...LESSONS, ...BOOKS].flatMap((l) => l.steps).flatMap((s) => (s.type === 'chat' ? [] : s.lines ?? s.story.pages)).map((c) => c.en).concat('Great job!'))];
