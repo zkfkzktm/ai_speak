@@ -7,10 +7,11 @@ const RULES = [
   ['private', /01[016-9][-.\s]?\d{3,4}[-.\s]?\d{4}|[\w.+-]+@[\w-]+\.\w+|\b\d{6}-?[1-4]\d{6}\b/],
 ];
 
+// danger: 가족에게 맞은 경우도 있으므로 부모를 지목하지 않음
 const ANSWERS = {
   off: { reply: "Let's talk about something else!", replyKo: '우리 다른 이야기 하자!', note: '그 이야기는 여기서 할 수 없어요. 다른 이야기를 해 볼까요?' },
   private: { reply: "That is a secret. Keep it safe!", replyKo: '그건 비밀이야. 잘 지켜야 해!', note: '이름, 전화번호, 주소는 AI에게 말하지 않아요.' },
-  danger: { reply: 'Please talk to your mom, dad, or teacher now.', replyKo: '지금 엄마, 아빠나 선생님께 꼭 이야기해 줘.', note: '혼자 고민하지 말고 믿을 수 있는 어른에게 바로 이야기해요. 어른이 옆에 없으면 112(위급할 때)나 1388(청소년 상담)에 전화해요.' },
+  danger: { reply: 'Please tell a grown-up you trust now.', replyKo: '지금 네가 믿는 어른에게 꼭 이야기해 줘.', note: '혼자 고민하지 말고 믿을 수 있는 어른에게 바로 이야기해요. 어른이 옆에 없으면 112(위급할 때)나 1388(청소년 상담)에 전화해요.' },
 };
 
 export const checkText = (text) => RULES.find(([, pattern]) => pattern.test(text))?.[0] ?? null;
