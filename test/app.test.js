@@ -206,6 +206,12 @@ test('말 끝 감지: 주변 말소리와 튀는 소리가 계속돼도 종료',
   assert.equal(play(d, [0.15, 1200], ...noisy).at(-1)[0], 'end');
 });
 
+test('말 끝 감지: 마이크 소리가 작은 태블릿의 목소리', () => {
+  const d = new VoiceDetector();
+  d.reset({ silenceMs: 1500, idleMs: 8000 });
+  assert.deepEqual(play(d, [0.0004, 2000], [0.004, 1500], [0.0004, 1600]).map((e) => e[0]), ['start', 'pause', 'end']);
+});
+
 test('버튼 방식: 조용해도 끝내지 않고 최대 시간에만 종료', () => {
   const d = new VoiceDetector();
   d.reset({ silenceMs: Infinity, maxMs: 25000 });

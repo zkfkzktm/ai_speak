@@ -4,7 +4,7 @@ const START_MS = 100;
 const KEEP_MS = 160; // 이보다 짧게 튀는 소리는 말로 보지 않음
 const MIN_SPEECH_MS = 200;
 const PAUSE_MS = 600; // 이만큼 조용하면 글자 변환을 미리 시작
-const QUIET = 0.005;
+const QUIET = 0.0015; // 마이크 소리가 작은 태블릿 기준
 
 // 사람 목소리 대역(200~3400Hz)의 크기만 측정. 에어컨, 자동차 같은 낮은 소리 제외
 export class VoiceLevel {

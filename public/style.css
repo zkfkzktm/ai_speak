@@ -64,3 +64,4 @@ button:focus-visible, input:focus-visible { outline: 4px solid var(--sun); outli
 @media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
 .reading { color: var(--blue); }
 [hidden] { display: none !important; }
+.mic.on { box-shadow: 0 0 0 calc(var(--level, 0) * 18px) rgb(29 100 208 / 25%); transition: box-shadow 0.1s; }

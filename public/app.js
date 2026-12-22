@@ -83,6 +83,7 @@ const ERRORS = {
   no_family_code: '부모님께: 서버에 가족 암호(FAMILY_CODE)를 설정해 주세요.',
   too_fast: '조금 쉬었다가 다시 해 볼까요?',
   daily_limit: '오늘은 정말 많이 했어요! 내일 또 만나요.',
+  mic_silent: '마이크 소리가 안 들어와요. 브라우저를 완전히 닫았다가 다시 열어 주세요.',
   NotAllowedError: '마이크를 허용해 주세요.',
   NotFoundError: '마이크를 찾을 수 없어요.',
   NotSupportedError: '마이크는 https 주소에서만 쓸 수 있어요.',
@@ -389,18 +390,24 @@ function cardStep(header, cards, next, i = 0) {
     const id = screenId;
     voice.stop();
     read.classList.add('on');
-    read.textContent = '👂 듣고 있어요';
+    read.textContent = '🎙️ 마이크 켜는 중';
     status.textContent = '';
     try {
       await mic.open();
       if (id !== screenId) return;
-      const audio = await mic.listen({ silenceMs: 1500, idleMs: 8000 });
+      read.textContent = '👂 말해 보세요! 다 말하면 눌러요';
+      const audio = await mic.listen({
+        silenceMs: 1500,
+        idleMs: 8000,
+        maxMs: 20000,
+        keep: true,
+        onLevel: (rms) => read.style.setProperty('--level', Math.min(1, Math.sqrt(rms) * 2.5).toFixed(2)),
+      });
       if (id !== screenId) return;
       read.textContent = '🤔 확인하는 중';
       const text = audio instanceof Blob ? (await api('api/listen?lang=en', audio)).text : '';
       if (id !== screenId) return;
-      if (text) grade(text);
-      else status.textContent = '잘 못 들었어요. 한 번 더 말해 볼까요?';
+      if (!text || !grade(text)) status.textContent = '잘 못 들었어요. 한 번 더 말해 볼까요?';
     } catch (err) {
       if (id === screenId) status.textContent = explain(err, '연결이 잘 안 됐어요. 한 번 더 해 볼까요?');
     }
@@ -408,7 +415,6 @@ function cardStep(header, cards, next, i = 0) {
     read.textContent = label;
   }, 'mic en');
   const grade = (text) => {
-    count('read');
     const heard = new Set(words(text));
     let hits = 0;
     const parts = card.en.split(' ').map((w) => {
@@ -416,8 +422,11 @@ function cardStep(header, cards, next, i = 0) {
       if (hit) hits++;
       return h('span', { className: hit ? 'hit' : 'miss' }, `${w} `);
     });
+    if (!hits) return false;
+    count('read');
     sentence.replaceChildren(...parts);
     status.textContent = hits / parts.length >= 0.7 ? '🎉 아주 잘했어요!' : `👍 좋아요! 이렇게 들렸어요: "${text}"`;
+    return true;
   };
   // 듣는 중에 태블릿 목소리가 녹음되지 않게 취소
   const play = (slow) => { mic.cancel(); speak(card.en, slow); };
@@ -577,7 +586,7 @@ function chatStep(header, lesson, index, step, next) {
     let early = null;
     const drop = () => { early?.cancel(); early = null; };
     setState('listen');
-    const audio = await mic.listen({
+    const listening = mic.listen({
       silenceMs: store.wait * 1000,
       manual: manual(),
       idleMs: 9000,
@@ -588,6 +597,14 @@ function chatStep(header, lesson, index, step, next) {
         bar.style.setProperty('--level', Math.min(1, rms * 8).toFixed(2));
       },
     });
+    let audio;
+    try {
+      audio = await listening;
+    } catch (err) {
+      drop();
+      if (!stale(r)) pause(explain(err, '마이크가 안 돼요. "계속하기"를 눌러 보세요.'));
+      return;
+    }
     if (stale(r) || !audio) return drop();
     if (audio === 'idle') return quiet();
     idles = 0;
