@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "pretest": "node scripts/bundle.js",
     "test": "node --test"
   },
   "devDependencies": {

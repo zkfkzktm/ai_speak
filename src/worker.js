@@ -1,6 +1,7 @@
-// Cloudflare Worker: 접속 암호 확인 후 AI 호출. 화면 파일(public)은 Cloudflare가 직접 제공
+// Cloudflare Worker: 접속 암호 확인 후 AI 호출. 화면 파일은 dist/files.js에서 제공
 import { streamTutor, BadRequest } from './tutor.js';
 import { transcribe } from './stt.js';
+import files from '../dist/files.js';
 
 const MAX_JSON = 32 * 1024;
 const MAX_AUDIO = 1024 * 1024; // 16kHz WAV 약 32초
@@ -25,6 +26,10 @@ export const errorCode = (err) => (/4006|daily free allocation|neurons/i.test(er
 
 async function handle(request, env) {
   const { pathname, searchParams } = new URL(request.url);
+  if (request.method === 'GET' && Object.hasOwn(files, pathname)) {
+    const { type, body } = files[pathname];
+    return new Response(body, { headers: { 'content-type': type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' } });
+  }
   if (request.method !== 'POST' || !['/api/chat', '/api/listen'].includes(pathname)) return json(404, { error: 'not_found' });
   if (!env.FAMILY_CODE) return json(503, { error: 'no_family_code' });
   const { success } = await env.LIMITER.limit({ key: request.headers.get('cf-connecting-ip') ?? 'local' });

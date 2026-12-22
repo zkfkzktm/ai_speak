@@ -72,6 +72,13 @@ test('접속 제한: 암호 틀림, 암호 미설정, 과다 요청, 무료 한�
   assert.equal(errorCode(new Error('4006: you have used up your daily free allocation of 10,000 neurons')), 'daily_limit');
 });
 
+test('화면 파일은 암호 없이 제공, 서버 파일은 비공개', async () => {
+  const get = (path) => worker.fetch(new Request(`https://x.dev${path}`), {});
+  for (const path of ['/', '/app.js', '/mic.js', '/mic-worklet.js', '/vad.js', '/curriculum.js', '/style.css']) assert.equal((await get(path)).status, 200, path);
+  assert.match((await get('/')).headers.get('content-type'), /text\/html/);
+  for (const path of ['/src/worker.js', '/.dev.vars', '/constructor']) assert.equal((await get(path)).status, 404, path);
+});
+
 test('잘못된 요청 거부', async () => {
   const { post, calls } = setup([good]);
   assert.equal((await post('chat', { ...chat, step: 1 })).status, 400);

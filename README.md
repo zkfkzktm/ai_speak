@@ -57,7 +57,8 @@
 | 파일 | 역할 |
 |---|---|
 | `public/curriculum.js` | 수업, 이야기, 역할놀이 내용 |
-| `src/worker.js` | 접속 암호 확인, 요청 제한 |
+| `src/worker.js` | 화면 제공, 접속 암호 확인, 요청 제한 |
+| `scripts/bundle.js` | 화면 파일을 배포용으로 묶기 |
 | `src/tutor.js` | AI 선생님 지시문, Gemma 호출 |
 | `src/safety.js` | 금지 표현, 제한 시 답변 |
 | `src/stt.js` | Whisper 호출, 잘못 들은 문장 제거 |
