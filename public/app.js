@@ -271,9 +271,7 @@ function mark(who, lesson) {
 
 // ---------- 그림책 ----------
 const LEVELS = { 1: '쉬워요', 2: '보통이에요', 3: '도전!' };
-const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
-const license = () => h('p', { className: 'soft' }, '출처: ', link('https://www.africanstorybook.org', 'African Storybook'), ' · ',
-  link('https://creativecommons.org/licenses/by/4.0/', 'CC BY'), ' · 글을 조금 다듬고 한국어 뜻을 더했어요.');
+const license = () => h('p', { className: 'soft' }, '옛이야기를 쉬운 영어로 새로 썼어요. 그림: Microsoft Fluent Emoji (MIT)');
 
 function booksScreen() {
   rest();

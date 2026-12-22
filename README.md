@@ -84,22 +84,8 @@
 | 대화 글, 최근 내 표현 5개 | Cloudflare Workers AI |
 | 목소리 | 말한 부분만 Cloudflare Workers AI로 전송. 이 앱은 저장하지 않음 |
 
-## 그림책 출처
+## 그림책
 
-[African Storybook](https://www.africanstorybook.org) 작품, [CC BY](https://creativecommons.org/licenses/by/4.0/). 원문 일부 수정, 한국어 뜻 추가, 그림 크기 축소.
-원본: [글](https://github.com/global-asp/asp-source), [그림](https://github.com/global-asp/asp-imagebank)
-
-| 번호 | 제목 | 글 | 그림 |
-|---|---|---|---|
-| 0008 | What are you doing? | Nina Orange | Wiehan de Jager |
-| 0143 | My red ball | Marion Drew | Marion Drew |
-| 0087 | I like to read! | Letta Machoga | Wiehan de Jager |
-| 0316 | I enjoy doing | Ursula Nafula | Wiehan de Jager |
-| 0360 | Counting cats | Nina Orange | Jesse Breytenbach |
-| 0245 | Our day at the zoo | Zimbili Dlamini, Hlengiwe Zondi | Melany Pietersen |
-| 0327 | Counting animals | Zanele Buthelezi, Thembani Dladla, Clare Verbeek | Rob Owen |
-| 0356 | Where is my bat? | Meera Tendolkar, Madhav Chavan | Rijuta Ghate |
-| 0106 | Namukuru's bicycle | Munanga ASP teachers | Wiehan de Jager |
-| 0174 | Who is big? | Sara Saunders | Wiehan de Jager, blackmoondev.com, Karen Lilje |
-| 0350 | A house for Mouse | Michele Fry | Amy Uzzell |
-| 0001 | A very tall man | Cornelius Gulere | Catherine Groenewald |
+- 글: 저작권이 끝난 고전동화와 전래동화를 쉬운 영어로 새로 씀
+- 그림: [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji)(MIT License, Copyright (c) Microsoft Corporation)로 만든 장면
+- 장면 수정: `scripts/scenes.js` 변경 후 `scripts/draw.js` 실행
