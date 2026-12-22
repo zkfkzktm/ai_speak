@@ -44,3 +44,21 @@ button:focus-visible, input:focus-visible { outline: 4px solid var(--sun); outli
 @keyframes nod { 50% { transform: translateY(8px) rotate(6deg); } }
 @media (prefers-reduced-motion: reduce) { .orb[data-state=think] .face { animation: none; } }
 .orb:disabled { opacity: 1; cursor: default; }
+.books { border-color: var(--sun); background: #fffaeb; }
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.book { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px; }
+.book img { width: 100%; height: 150px; object-fit: contain; border-radius: 10px; }
+.page { max-width: 100%; height: min(38dvh, 420px); object-fit: contain; border-radius: 14px; }
+.big.long { font-size: 25px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.tile { display: grid; padding: 12px; background: #fff; border: 2px solid var(--line); border-radius: 16px; text-align: center; }
+.tile strong { font-size: 28px; }
+.calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 12px; text-align: center; }
+.day { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 58px; padding: 2px; line-height: 1.2; }
+.day small { font-size: 14px; min-height: 17px; }
+.studied { background: #dff6e8; border-color: #a9dcbd; }
+.chosen { border-color: var(--blue); outline: 2px solid var(--blue); }
+.center-text { text-align: center; }
+.detail { display: grid; gap: 8px; }
+.line { padding: 6px 0; border-top: 1px solid var(--line); flex-wrap: nowrap; }
+@media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, 1fr); } }

@@ -8,6 +8,8 @@
 |---|---|
 | 듣고 따라 말하기 | 문장 듣기, 따라 읽기, 들린 단어 색 표시 |
 | 이야기 | 듣기 → 소리 내어 읽기 → 이야기로 AI와 대화 |
+| 그림책 | 12권, 쪽마다 듣기·읽기 후 책 이야기로 AI와 대화 |
+| 진도 | 아이별 완료 현황, 달력에서 날짜별 공부 시간·활동·말한 횟수 확인 |
 | 자동 대화 | 버튼 없이 말을 멈추면 AI가 대답. 기다리는 시간 1.5·2·3초 선택 |
 | 눌러서 끝내기 | 시끄러운 곳용. 다 말한 뒤 큰 버튼을 누르면 대답 |
 | 한국말로 말하기 | 언어 자동 구분, 영어로 번역해 보여주고 대화 계속 |
@@ -60,6 +62,8 @@
 | 파일 | 역할 |
 |---|---|
 | `public/curriculum.js` | 수업, 이야기, 역할놀이 내용 |
+| `public/books.js`, `public/books/` | 그림책 글, 한국어 뜻, 그림 |
+| `public/progress.js` | 날짜별 학습 기록 계산 |
 | `src/worker.js` | 화면 제공, 접속 암호 확인, 요청 제한 |
 | `scripts/bundle.js` | 화면 파일을 배포용으로 묶기 |
 | `src/tutor.js` | AI 선생님 지시문, Gemma 호출 |
@@ -74,6 +78,26 @@
 
 | 데이터 | 가는 곳 |
 |---|---|
-| 별명, 별, 진도 | 태블릿에만 저장 |
+| 별명, 별, 날짜별 진도 | 태블릿에만 저장 |
 | 대화 글, 최근 내 표현 5개 | Cloudflare Workers AI |
 | 목소리 | 말한 부분만 Cloudflare Workers AI로 전송. 이 앱은 저장하지 않음 |
+
+## 그림책 출처
+
+[African Storybook](https://www.africanstorybook.org) 작품, [CC BY](https://creativecommons.org/licenses/by/4.0/). 원문 일부 수정, 한국어 뜻 추가, 그림 크기 축소.
+원본: [글](https://github.com/global-asp/asp-source), [그림](https://github.com/global-asp/asp-imagebank)
+
+| 번호 | 제목 | 글 | 그림 |
+|---|---|---|---|
+| 0008 | What are you doing? | Nina Orange | Wiehan de Jager |
+| 0143 | My red ball | Marion Drew | Marion Drew |
+| 0087 | I like to read! | Letta Machoga | Wiehan de Jager |
+| 0316 | I enjoy doing | Ursula Nafula | Wiehan de Jager |
+| 0360 | Counting cats | Nina Orange | Jesse Breytenbach |
+| 0245 | Our day at the zoo | Zimbili Dlamini, Hlengiwe Zondi | Melany Pietersen |
+| 0327 | Counting animals | Zanele Buthelezi, Thembani Dladla, Clare Verbeek | Rob Owen |
+| 0356 | Where is my bat? | Meera Tendolkar, Madhav Chavan | Rijuta Ghate |
+| 0106 | Namukuru's bicycle | Munanga ASP teachers | Wiehan de Jager |
+| 0174 | Who is big? | Sara Saunders | Wiehan de Jager, blackmoondev.com, Karen Lilje |
+| 0350 | A house for Mouse | Michele Fry | Amy Uzzell |
+| 0001 | A very tall man | Cornelius Gulere | Catherine Groenewald |

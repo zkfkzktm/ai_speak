@@ -1,6 +1,7 @@
 // 1주차 수업 내용. 화면(app.js)과 서버(tutor.js)가 함께 사용
 // 단계 종류: repeat(듣고 따라 말하기) / story(이야기 듣기·읽기) / chat(AI 대화)
 // goal: AI에게만 전달하는 지시문, turns: 아이가 말할 목표 횟수
+import { BOOKS } from './books.js';
 
 const LOST_PUPPY = {
   title: 'The Lost Puppy',
@@ -117,4 +118,4 @@ export const LESSONS = [
   },
 ];
 
-export const findStep = (lessonId, step) => LESSONS.find((l) => l.id === lessonId)?.steps[step];
+export const findStep = (lessonId, step) => [...LESSONS, ...BOOKS].find((l) => l.id === lessonId)?.steps[step];

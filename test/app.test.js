@@ -7,6 +7,9 @@ import { checkText } from '../src/safety.js';
 import { VoiceDetector, VoiceLevel } from '../public/vad.js';
 import { toWav } from '../public/mic.js';
 import { LESSONS } from '../public/curriculum.js';
+import { BOOKS } from '../public/books.js';
+import { finishStep, lessonStatus, monthSummary, today } from '../public/progress.js';
+import files from '../dist/files.js';
 
 const chat = { lessonId: 'w1d2', step: 2, messages: [{ role: 'ai', text: 'Who is Mia?' }, { role: 'child', text: '여자아이야' }] };
 const good = '{"topic":"ok","reply":"Yes! Where is she?","said_en":"She is a girl.","reply_ko":"맞아!","hint_en":"In the park.","hint_ko":"공원에"}';
@@ -246,4 +249,36 @@ test('AI가 표시한 topic과 부적절한 답변은 한 글자도 먼저 보�
   }
   const extra = await setup([make({ hint_en: 'shit' })]).lines(say('hello'));
   assert.equal(extra[1].hintEn, '');
+});
+
+test('그림책: 모든 쪽에 그림과 뜻, 책 내용으로 대화', () => {
+  const used = new Set();
+  for (const b of BOOKS) {
+    for (const src of [b.cover, ...b.steps[0].story.pages.map((p) => p.img)]) { assert.ok(files[`/${src}`]?.base64, src); used.add(`/${src}`); }
+    for (const p of b.steps[0].story.pages) assert.ok(p.en && p.ko);
+    const [system] = buildMessages({ lessonId: b.id, step: 1, messages: [{ role: 'child', text: 'Hi' }] });
+    assert.ok(system.content.includes(b.steps[0].story.pages.at(-1).en));
+    assert.doesNotMatch(system.content, /KEY EXPRESSIONS/);
+  }
+  assert.deepEqual(Object.keys(files).filter((f) => f.endsWith('.webp') && !used.has(f)), []);
+});
+
+test('그림 파일 전달', async () => {
+  const res = await worker.fetch(new Request(`https://x.dev/${BOOKS[0].cover}`), {});
+  assert.equal(res.headers.get('content-type'), 'image/webp');
+  assert.equal(new TextDecoder().decode((await res.arrayBuffer()).slice(8, 12)), 'WEBP');
+});
+
+test('진도: 날짜별 기록, 처음 끝낸 날, 예전 기록', () => {
+  const kid = { done: ['w1d2'] };
+  const [a, b] = LESSONS;
+  finishStep(kid, a.id, 1, new Date(2026, 11, 30));
+  assert.deepEqual(lessonStatus(kid, a), { done: false, date: null, steps: 1, total: 3 });
+  finishStep(kid, a.id, 3, new Date(2026, 11, 31));
+  finishStep(kid, a.id, 3, new Date(2027, 0, 1));
+  today(kid, new Date(2026, 11, 31)).sec += 120;
+  assert.equal(lessonStatus(kid, a).date, '2026-12-31');
+  assert.deepEqual(lessonStatus(kid, b), { done: true, date: null, steps: 3, total: 3 });
+  assert.deepEqual(monthSummary(kid, 2026, 11), { days: 2, sec: 120 });
+  assert.deepEqual(monthSummary(kid, 2027, 0), { days: 1, sec: 0 });
 });

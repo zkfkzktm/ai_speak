@@ -1,5 +1,7 @@
 // 화면과 음성 처리. 학습 기록은 이 태블릿(localStorage)에만 저장
 import { WEEK, LESSONS } from './curriculum.js';
+import { BOOKS } from './books.js';
+import { dayKey, finishStep, lessonStatus, minutes, monthSummary, today } from './progress.js';
 import * as mic from './mic.js';
 import * as voice from './voice.js';
 
@@ -11,7 +13,8 @@ const load = () => {
 };
 const store = { kids: [], code: '', slow: false, wait: 2, speaker: voice.DEVICE, ...load() };
 const save = () => localStorage.setItem('aispeak', JSON.stringify(store));
-let kid = null; // { name, done: [수업 id], phrases: [{ ko, en }] }
+let kid = null; // { name, done: [수업 id], phrases: [{ ko, en }], log: 날짜별 기록(progress.js) }
+navigator.storage?.persist?.().catch(() => {}); // 기록이 자동 정리되지 않게 요청
 
 // ---------- 화면 도우미 ----------
 function h(tag, props = {}, ...children) {
@@ -84,6 +87,24 @@ const ERRORS = {
 };
 const explain = (err, fallback) => ERRORS[err.message] ?? ERRORS[err.name] ?? fallback;
 
+// ---------- 공부 시간 ----------
+// 수업 화면이 켜져 있고 90초 안에 말하거나 누른 경우만 계산
+let studying = false;
+let lastActive = 0;
+const active = () => { lastActive = Date.now(); };
+document.addEventListener('pointerdown', active, true);
+document.addEventListener('keydown', active, true);
+setInterval(() => {
+  if (!studying || document.hidden || Date.now() - lastActive > 90000) return;
+  today(kid).sec += 10;
+  save();
+}, 10000);
+function count(kind) {
+  active();
+  today(kid)[kind]++;
+  save();
+}
+
 // 손을 안 대고 대화하는 동안 화면 꺼짐 방지
 let wakeLock = null;
 async function keepAwake() {
@@ -91,6 +112,7 @@ async function keepAwake() {
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* 지원하지 않는 기기 */ }
 }
 function rest() {
+  studying = false;
   mic.close();
   wakeLock?.release();
   wakeLock = null;
@@ -130,6 +152,7 @@ function codeScreen() {
 // ---------- 홈 ----------
 function kidsScreen() {
   rest();
+  kid = null;
   const input = h('input', { placeholder: '별명 (예: Star)', maxLength: 12, ariaLabel: '별명' });
   const add = (e) => {
     e.preventDefault();
@@ -140,7 +163,8 @@ function kidsScreen() {
     kidsScreen();
   };
   show(
-    h('h1', {}, '🤖 누가 공부할까요?'),
+    h('div', { className: 'row' }, h('h1', { className: 'grow' }, '🤖 누가 공부할까요?'),
+      store.kids.length > 0 && button('📊 진도', () => progressScreen(store.kids[0]))),
     h('div', { className: 'list' }, store.kids.map((k) => button(`😀 ${k.name}`, () => { kid = k; homeScreen(); }, 'lesson big'))),
     h('form', { className: 'row type', onsubmit: add }, input, h('button', {}, '추가')),
     h('p', { className: 'soft' }, '진짜 이름 대신 영어 별명을 써 주세요. AI와 이야기할 때도 별명을 써요.'),
@@ -185,13 +209,97 @@ function homeScreen() {
     h('div', { className: 'row' },
       h('h1', { className: 'grow' }, `${kid.name}의 ${WEEK.number}주차`),
       h('span', { className: 'big' }, `⭐ ${kid.done.length}`),
+      button('📊 진도', () => progressScreen(kid)),
       button('🗣️ 목소리', voiceScreen),
       button('바꾸기', kidsScreen)),
+    h('button', { className: 'lesson books', onclick: booksScreen }, h('span', { className: 'icon' }, '📚'),
+      h('span', { className: 'grow' }, h('h2', {}, '그림책 읽기'), h('div', { className: 'soft' }, `${BOOKS.length}권 중 ${BOOKS.filter((b) => lessonStatus(kid, b).done).length}권 읽었어요`)), '→'),
     h('p', { className: 'soft' }, WEEK.title),
     h('div', { className: 'list' }, LESSONS.map((l) => h('button', { className: 'lesson', onclick: () => stepScreen(l, 0) },
       h('span', { className: 'icon' }, l.icon),
       h('span', { className: 'grow' }, h('div', { className: 'soft' }, `${l.day}일차`), h('h2', {}, l.title)),
-      h('span', { className: 'icon' }, kid.done.includes(l.id) ? '⭐' : '')))),
+      mark(l)))),
+  );
+}
+
+function mark(lesson) {
+  const { done, steps, total } = lessonStatus(kid, lesson);
+  return done ? h('span', { className: 'icon' }, '⭐') : h('span', { className: 'soft' }, steps ? `${steps}/${total}` : '');
+}
+
+// ---------- 그림책 ----------
+const LEVELS = { 1: '쉬워요', 2: '보통이에요', 3: '도전!' };
+const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+const license = () => h('p', { className: 'soft' }, '출처: ', link('https://www.africanstorybook.org', 'African Storybook'), ' · ',
+  link('https://creativecommons.org/licenses/by/4.0/', 'CC BY'), ' · 글을 조금 다듬고 한국어 뜻을 더했어요.');
+
+function booksScreen() {
+  rest();
+  show(
+    h('div', { className: 'row' }, button('←', homeScreen), h('h1', { className: 'grow' }, '📚 그림책')),
+    [1, 2, 3].map((level) => [
+      h('h2', {}, `${'🌱'.repeat(level)} ${LEVELS[level]}`),
+      h('div', { className: 'shelf' }, BOOKS.filter((b) => b.level === level).map((b) => h('button', { className: 'book', onclick: () => stepScreen(b, 0) },
+        h('img', { src: b.cover, alt: '', loading: 'lazy' }),
+        h('strong', {}, b.title), h('span', { className: 'soft' }, b.ko), mark(b)))),
+    ]).flat(),
+    license(),
+  );
+}
+
+// ---------- 진도 ----------
+const WEEKDAYS = '일월화수목금토';
+const shortDate = (key) => { const [, m, d] = key.split('-').map(Number); return `${m}/${d}`; };
+
+function progressScreen(who, year = new Date().getFullYear(), month = new Date().getMonth(), picked = dayKey()) {
+  rest();
+  const go = (y, m, d = picked) => progressScreen(who, y, m, d);
+  const first = new Date(year, month, 1);
+  const last = new Date(year, month + 1, 0).getDate();
+  const sum = monthSummary(who, year, month);
+  const doneOf = (list) => list.filter((l) => lessonStatus(who, l).done).length;
+  const tile = (value, label) => h('div', { className: 'tile' }, h('strong', {}, value), h('span', { className: 'soft' }, label));
+
+  const days = Array.from({ length: last }, (_, i) => {
+    const key = dayKey(new Date(year, month, i + 1));
+    const entry = who.log?.[key];
+    const cell = button('', () => go(year, month, key), `day${entry ? ' studied' : ''}${key === picked ? ' chosen' : ''}`);
+    cell.append(h('b', {}, i + 1), h('small', {}, entry ? minutes(entry.sec) : ''));
+    cell.ariaLabel = `${month + 1}월 ${i + 1}일 ${entry ? `공부 ${minutes(entry.sec)}` : '기록 없음'}`;
+    return cell;
+  });
+
+  const [py, pm, pd] = picked.split('-').map(Number);
+  const entry = who.log?.[picked];
+  const studied = [...LESSONS, ...BOOKS].filter((l) => entry?.steps[l.id]);
+  const name = (l) => `${l.icon} ${l.book ? `그림책 「${l.ko}」` : `${l.day}일차 ${l.title}`}`;
+  const line = (l) => {
+    const s = lessonStatus(who, l);
+    const text = s.done ? `⭐ ${s.date ? shortDate(s.date) : '완료'}` : s.steps ? `${s.steps}/${s.total} 활동` : '아직';
+    return h('div', { className: 'row line' }, h('span', { className: 'grow' }, name(l)), h('span', { className: s.done || s.steps ? '' : 'soft' }, text));
+  };
+
+  show(
+    h('div', { className: 'row' }, button('←', () => (kid ? homeScreen() : kidsScreen())), h('h1', { className: 'grow' }, '📊 진도')),
+    h('div', { className: 'row' }, store.kids.map((k) => button(`😀 ${k.name}`, () => progressScreen(k, year, month, picked), k === who ? 'picked' : ''))),
+    h('div', { className: 'tiles' },
+      tile(`${doneOf(LESSONS)}/${LESSONS.length}`, `${WEEK.number}주차 수업`), tile(`${doneOf(BOOKS)}/${BOOKS.length}`, '그림책'),
+      tile(`${sum.days}일`, `${month + 1}월에 공부한 날`), tile(minutes(sum.sec), `${month + 1}월 공부 시간`)),
+    h('div', { className: 'card' },
+      h('div', { className: 'row' }, button('◀', () => go(first.getMonth() ? year : year - 1, (month + 11) % 12)),
+        h('h2', { className: 'grow center-text' }, `${year}년 ${month + 1}월`), button('▶', () => go(month === 11 ? year + 1 : year, (month + 1) % 12))),
+      h('div', { className: 'calendar' }, [...WEEKDAYS].map((w) => h('span', { className: 'soft' }, w)),
+        Array.from({ length: first.getDay() }, () => h('span')), days)),
+    h('div', { className: 'card detail' },
+      h('h2', {}, `${pm}월 ${pd}일 (${WEEKDAYS[new Date(py, pm - 1, pd).getDay()]})`),
+      entry
+        ? [h('p', {}, `⏱️ ${minutes(entry.sec)} · 💬 대화에서 말하기 ${entry.say}번 · 🎤 따라 읽기 ${entry.read}번`),
+          ...studied.map((l) => h('div', { className: 'row line' }, h('span', { className: 'grow' }, name(l)),
+            h('span', {}, entry.steps[l.id] >= l.steps.length ? '⭐ 끝냄' : `${entry.steps[l.id]}/${l.steps.length} 활동`)))]
+        : h('p', { className: 'soft' }, '공부 기록이 없어요.')),
+    h('div', { className: 'card detail' }, h('h2', {}, `${WEEK.number}주차 수업`), LESSONS.map(line)),
+    h('div', { className: 'card detail' }, h('h2', {}, '그림책'), BOOKS.map(line)),
+    h('p', { className: 'soft' }, '이 태블릿에서 공부한 기록만 보여요. ⭐ 옆 날짜는 처음 끝낸 날이에요.'),
   );
 }
 
@@ -199,16 +307,18 @@ function homeScreen() {
 function stepScreen(lesson, index) {
   if (index >= lesson.steps.length) return doneScreen(lesson);
   const step = lesson.steps[index];
-  const next = () => stepScreen(lesson, index + 1);
+  studying = true;
+  active();
+  const next = () => { finishStep(kid, lesson.id, index + 1); save(); stepScreen(lesson, index + 1); };
   const slow = button('', () => { store.slow = !store.slow; save(); label(); });
   const label = () => { slow.textContent = store.slow ? '🐢 천천히' : '🐇 보통'; };
   label();
   const header = h('div', { className: 'row' },
-    button('🏠', homeScreen),
+    button('🏠', lesson.book ? booksScreen : homeScreen),
     h('h2', { className: 'grow' }, `${step.icon} ${step.title}`),
     h('span', { className: 'soft' }, `${index + 1} / ${lesson.steps.length}`),
     slow);
-  header.firstChild.ariaLabel = '홈으로';
+  header.firstChild.ariaLabel = '나가기';
   if (step.type === 'chat') return chatStep(header, lesson, index, step, next);
   if (step.type === 'story') return cardStep(header, step.story.pages, next);
   const review = step.withReview ? kid.phrases.slice(-5) : [];
@@ -223,7 +333,7 @@ const words = (s) => s.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z0-9' ]
 function cardStep(header, cards, next, i = 0) {
   const card = cards[i];
   const status = h('p', { className: 'status' });
-  const sentence = h('p', { className: 'big' }, card.en);
+  const sentence = h('p', { className: card.en.length > 60 ? 'big long' : 'big' }, card.en);
   const ko = h('p', { className: 'soft', hidden: true }, card.ko);
   const last = i === cards.length - 1;
   const label = '🎤 따라 읽기';
@@ -251,6 +361,7 @@ function cardStep(header, cards, next, i = 0) {
     read.textContent = label;
   }, 'mic en');
   const grade = (text) => {
+    count('read');
     const heard = new Set(words(text));
     let hits = 0;
     const parts = card.en.split(' ').map((w) => {
@@ -265,7 +376,7 @@ function cardStep(header, cards, next, i = 0) {
   const play = (slow) => { mic.cancel(); speak(card.en, slow); };
   show(header,
     h('div', { className: 'stage card' },
-      card.pic && h('div', { className: 'pic' }, card.pic), sentence, ko,
+      card.pic && h('div', { className: 'pic' }, card.pic), card.img && h('img', { className: 'page', src: card.img, alt: '' }), sentence, ko,
       h('div', { className: 'row center' },
         button('🔊 듣기', () => play()),
         button('🐢 천천히 듣기', () => play(true)),
@@ -279,7 +390,10 @@ function cardStep(header, cards, next, i = 0) {
   back.ariaLabel = '이전';
   back.disabled = i === 0;
   speak(card.en);
-  if (!last) voice.prepare(cards[i + 1].en);
+  if (!last) {
+    voice.prepare(cards[i + 1].en);
+    if (cards[i + 1].img) new Image().src = cards[i + 1].img;
+  }
 }
 
 // 자동 대화: AI가 말함 → 듣기 → 아이가 멈추면 글자로 변환 → AI 답 → 반복
@@ -465,6 +579,7 @@ function chatStep(header, lesson, index, step, next) {
       return say(`${data.reply} ${messages.at(-1).text}`);
     }
     blocks = 0;
+    count('say');
     messages.push(message, { role: 'ai', text: data.reply });
     hint = null;
     const ko = aiBubble(data.reply);
@@ -538,11 +653,13 @@ function doneScreen(lesson) {
   show(h('div', { className: 'stage card' },
     h('div', { className: 'pic' }, '⭐'),
     h('h1', {}, 'Great job!'),
-    h('p', {}, `${lesson.day}일차를 끝냈어요!`),
+    h('p', {}, lesson.book ? `「${lesson.ko}」를 다 읽었어요!` : `${lesson.day}일차를 끝냈어요!`),
+    lesson.book && h('p', { className: 'soft' }, lesson.credit),
+    lesson.book && license(),
     phrases.length > 0 && h('div', { className: 'list' },
       h('p', { className: 'soft' }, '내가 말하고 싶었던 표현'),
       phrases.map((p) => button(`🔊 ${p.en}`, () => speak(p.en)))),
-    button('처음으로', homeScreen, 'primary')));
+    button(lesson.book ? '다른 책 보기' : '처음으로', lesson.book ? booksScreen : homeScreen, 'primary')));
   speak('Great job!');
 }
 

@@ -16,11 +16,11 @@ export function systemPrompt(step, review = []) {
   const reviewLine = review.length
     ? `\nThe child wanted to say these before. Give a natural chance to use one if it fits:\n${review.map((r) => `- ${r}`).join('\n')}\n`
     : '';
+  const words = step.words ?? WEEK.words;
   return `You are a warm, playful English conversation partner for a Korean elementary school child who can only say simple English sentences.
 
 ACTIVITY: ${step.goal}
-KEY EXPRESSIONS: ${WEEK.words.join(' / ')}
-${story}${reviewLine}
+${words.length ? `KEY EXPRESSIONS: ${words.join(' / ')}\n` : ''}${story}${reviewLine}
 HOW TO TALK
 - 1 or 2 very short sentences, under 15 words in total. Easy words only. Ask exactly one question at a time.
 - React to what the child said first, then continue. Never repeat a question that was already answered.
