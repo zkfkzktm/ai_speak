@@ -17,6 +17,7 @@ button:focus-visible, input:focus-visible { outline: 4px solid var(--sun); outli
 .card { background: #fff; border: 2px solid var(--line); border-radius: 22px; padding: 20px; }
 .list { display: grid; gap: 12px; }
 .lesson { display: flex; align-items: center; gap: 16px; text-align: left; padding: 14px 20px; }
+.picked { border-color: var(--green); background: #eefaf3; }
 .lesson .icon { font-size: 38px; }
 .big { font-size: 34px; font-weight: 700; line-height: 1.35; }
 .pic { font-size: 84px; line-height: 1.2; }

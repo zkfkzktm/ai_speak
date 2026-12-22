@@ -6,7 +6,7 @@ export const TTS_MODEL = '@cf/deepgram/aura-1';
 
 export async function synthesize({ text, voice }, ai) {
   if (typeof text !== 'string' || !text.trim() || text.length > 400) throw new BadRequest('bad text');
-  if (!VOICES.some((v) => v.id === voice && v.id !== 'device')) throw new BadRequest('bad voice');
+  if (!VOICES.some((v) => v.id === voice)) throw new BadRequest('bad voice');
   const res = await ai.run(TTS_MODEL, { text, speaker: voice, encoding: 'mp3' }, { returnRawResponse: true });
   if (!res.ok) throw new Error(`TTS ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return new Response(res.body, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'no-store' } });

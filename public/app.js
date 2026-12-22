@@ -9,7 +9,7 @@ const app = document.getElementById('app');
 const load = () => {
   try { return JSON.parse(localStorage.getItem('aispeak')) ?? {}; } catch { return {}; }
 };
-const store = { kids: [], code: '', slow: false, wait: 2, voice: 'luna', ...load() };
+const store = { kids: [], code: '', slow: false, wait: 2, speaker: voice.DEVICE, ...load() };
 const save = () => localStorage.setItem('aispeak', JSON.stringify(store));
 let kid = null; // { name, done: [수업 id], phrases: [{ ko, en }] }
 
@@ -33,7 +33,7 @@ function show(...children) {
 // ---------- 말하기 ----------
 voice.setup({
   fetchAudio: (text, name) => request('api/speak', JSON.stringify({ text, voice: name })),
-  getVoice: () => store.voice,
+  getVoice: () => store.speaker,
 });
 const speak = (text, slow = store.slow) => voice.speak(text, slow);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -147,17 +147,36 @@ function kidsScreen() {
   );
 }
 
-// 누를 때마다 다음 목소리로 바꾸고 들려주기
-function voiceButton() {
-  const label = () => `🗣️ ${voice.VOICES.find((v) => v.id === store.voice)?.name ?? '목소리'}`;
-  const btn = button(label(), () => {
-    const i = voice.VOICES.findIndex((v) => v.id === store.voice);
-    store.voice = voice.VOICES[(i + 1) % voice.VOICES.length].id;
-    save();
-    btn.textContent = label();
-    speak("Hi! Let's talk in English!");
-  });
-  return btn;
+// 누르면 들려주고 바로 선택
+function voiceScreen() {
+  const list = h('div', { className: 'list' });
+  const draw = () => {
+    const item = (id) => button('', () => {
+      store.speaker = id;
+      save();
+      draw();
+      speak("Hi! I'm your English friend. What do you like?");
+    }, `lesson${store.speaker === id ? ' picked' : ''}`);
+    const add = (id, name, detail) => {
+      const el = item(id);
+      el.append(h('span', { className: 'grow' }, h('h2', {}, name), h('div', { className: 'soft' }, detail)), h('span', {}, store.speaker === id ? '✅' : '🔊'));
+      return el;
+    };
+    list.replaceChildren(
+      add(voice.DEVICE, '태블릿 기본', '태블릿 설정에서 고른 목소리'),
+      ...voice.deviceVoices().map((v) => add(v.id, v.name, `태블릿에 설치됨 · ${v.lang}`)),
+      ...voice.VOICES.map((v) => add(v.id, v.name, 'AI 음성 · 하루 사용량 제한')),
+    );
+  };
+  draw();
+  show(
+    h('div', { className: 'row' }, button('←', homeScreen), h('h1', { className: 'grow' }, '🗣️ 목소리 고르기')),
+    h('p', { className: 'soft' }, '눌러서 들어 보고, 마음에 드는 것에서 ← 를 눌러요.'),
+    list,
+  );
+  // 음성 목록이 늦게 준비되는 기기 대응
+  const id = screenId;
+  window.speechSynthesis?.addEventListener?.('voiceschanged', () => { if (id === screenId) draw(); });
 }
 
 function homeScreen() {
@@ -166,7 +185,7 @@ function homeScreen() {
     h('div', { className: 'row' },
       h('h1', { className: 'grow' }, `${kid.name}의 ${WEEK.number}주차`),
       h('span', { className: 'big' }, `⭐ ${kid.done.length}`),
-      voiceButton(),
+      button('🗣️ 목소리', voiceScreen),
       button('바꾸기', kidsScreen)),
     h('p', { className: 'soft' }, WEEK.title),
     h('div', { className: 'list' }, LESSONS.map((l) => h('button', { className: 'lesson', onclick: () => stepScreen(l, 0) },

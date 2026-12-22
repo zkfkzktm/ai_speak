@@ -1,19 +1,26 @@
-// 읽어주기: AI 음성 우선, 안 되면 태블릿 기본 음성. 한 번 만든 음성은 태블릿에 저장해 재사용
+// 읽어주기: 태블릿 음성 또는 AI 음성. AI 음성이 안 되면 태블릿 음성 사용. 한 번 만든 음성은 태블릿에 저장해 재사용
 export const VOICES = [
   { id: 'luna', name: '루나' },
   { id: 'asteria', name: '아스테리아' },
   { id: 'stella', name: '스텔라' },
   { id: 'orion', name: '오리온' },
   { id: 'arcas', name: '아르카스' },
-  { id: 'device', name: '태블릿 기본' },
 ];
+export const DEVICE = 'device'; // 태블릿 설정을 따름. 특정 음성은 'device:음성 주소'
+const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph/i;
+
+// 태블릿에 설치된 영어 음성. 장난용 음성 제외
+export const deviceVoices = () => (window.speechSynthesis?.getVoices() ?? [])
+  .filter((v) => /^en\b/i.test(v.lang) && !NOVELTY.test(v.name))
+  .sort((a, b) => /US/.test(b.lang) - /US/.test(a.lang) || a.name.localeCompare(b.name))
+  .map((v) => ({ id: `${DEVICE}:${v.voiceURI}`, name: v.name, lang: v.lang.replace('_', '-') }));
 const DAILY_CHARS = 2500; // 태블릿당 하루 새 음성 글자 수. 무료 한도를 대화 몫으로 남기기 위함
 const CACHE = 'aispeak-voice-1';
 const WAIT_MS = 3500; // 이보다 늦으면 기본 음성 사용
 const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
 
 let fetchAudio = null; // (text, voice) => Response
-let getVoice = () => 'device';
+let getVoice = () => DEVICE;
 let player = null;
 let current = 0;
 let finish = () => {};
@@ -54,7 +61,7 @@ async function load(text, voice) {
 // 미리 만들기. 같은 문장을 동시에 두 번 요청하지 않음
 export function prepare(text) {
   const voice = getVoice();
-  if (voice === 'device' || !text) return Promise.resolve(null);
+  if (voice.startsWith(DEVICE) || !text) return Promise.resolve(null);
   const key = `${voice}|${text}`;
   if (!pending.has(key)) {
     pending.set(key, load(text, voice).catch(() => null).finally(() => pending.delete(key)));
@@ -99,10 +106,9 @@ function playDevice(text, slow) {
   if (!synth) return finish();
   const u = new SpeechSynthesisUtterance(text);
   u.onend = u.onerror = finish;
-  u.lang = 'en-US';
   u.rate = slow ? 0.6 : 0.85;
-  // 기본 음성 중에서도 자연스러운 것 우선
-  const voices = synth.getVoices().filter((v) => v.lang.replace('_', '-') === 'en-US');
-  u.voice = voices.find((v) => /natural|enhanced|premium|google/i.test(v.name)) ?? voices[0] ?? null;
+  const picked = synth.getVoices().find((v) => getVoice() === `${DEVICE}:${v.voiceURI}`);
+  u.lang = picked?.lang ?? 'en-US';
+  if (picked) u.voice = picked;
   synth.speak(u);
 }
