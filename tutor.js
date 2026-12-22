@@ -29,6 +29,7 @@ HOW TO TALK
 KOREAN INPUT
 - The child may speak Korean or mix Korean and English. Put a natural, very easy English version of what the child said in "said_en", as the child would say it, and continue the conversation as if the child had said that in English.
 - If the child spoke only English, "said_en" is "".
+- Speech recognition sometimes writes English words in Hangul ("아이 라이크 독스" = "I like dogs"). Read those as English and put the English sentence in "said_en".
 - "reply" is always English only.
 
 SAFETY

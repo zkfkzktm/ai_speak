@@ -1,0 +1,102 @@
+// 마이크: 열기, 한 마디 듣기, WAV 변환. app.js에서 사용
+import { VoiceDetector } from './vad.js';
+
+const RATE = 16000; // Whisper 입력 형식
+const PRE_ROLL = 10; // 말 시작 직전 소리 보관 개수. 첫 소리 잘림 방지
+
+export function toWav(chunks, fromRate) {
+  const input = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+  let offset = 0;
+  for (const c of chunks) { input.set(c, offset); offset += c.length; }
+  const ratio = Math.max(1, fromRate / RATE);
+  const rate = Math.round(fromRate / ratio);
+  const length = Math.floor(input.length / ratio);
+  const view = new DataView(new ArrayBuffer(44 + length * 2));
+  const ascii = (at, s) => [...s].forEach((ch, i) => view.setUint8(at + i, ch.charCodeAt(0)));
+  ascii(0, 'RIFF'); view.setUint32(4, 36 + length * 2, true); ascii(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  ascii(36, 'data'); view.setUint32(40, length * 2, true);
+  for (let i = 0; i < length; i++) {
+    const from = Math.floor(i * ratio);
+    const to = Math.max(from + 1, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    for (let j = from; j < to; j++) sum += input[j];
+    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, sum / (to - from))) * 32767, true);
+  }
+  return new Blob([view], { type: 'audio/wav' });
+}
+
+const detector = new VoiceDetector();
+let ctx = null;
+let stream = null;
+let opening = null;
+let job = null; // 지금 듣는 중인 한 마디
+
+const usable = () => stream?.getAudioTracks()[0]?.readyState === 'live';
+
+// 버튼을 누른 순간에 호출해야 iPad에서 동작
+export function open() {
+  ctx?.resume();
+  if (usable()) return Promise.resolve();
+  opening ??= start().finally(() => { opening = null; });
+  return opening;
+}
+
+async function start() {
+  if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('https 필요', 'NotSupportedError');
+  close();
+  const context = new AudioContext();
+  ctx = context;
+  context.resume();
+  const media = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  if (ctx !== context) { media.getTracks().forEach((t) => t.stop()); throw new DOMException('닫힘', 'AbortError'); }
+  stream = media;
+  await context.audioWorklet.addModule('mic-worklet.js');
+  const node = new AudioWorkletNode(context, 'capture', { numberOfOutputs: 0 });
+  node.port.onmessage = (e) => { if (ctx === context) onChunk(e.data); };
+  context.createMediaStreamSource(media).connect(node);
+}
+
+export function close() {
+  cancel();
+  stream?.getTracks().forEach((t) => t.stop());
+  ctx?.close();
+  stream = ctx = null;
+}
+
+function onChunk(chunk) {
+  if (!job) return;
+  const rms = Math.sqrt(chunk.reduce((a, s) => a + s * s, 0) / chunk.length);
+  const event = detector.push(rms, (chunk.length / ctx.sampleRate) * 1000);
+  job.chunks.push(chunk);
+  if (!detector.speaking && !event) job.chunks = job.chunks.slice(-PRE_ROLL);
+  job.onLevel?.(rms, detector.speaking);
+  if (event === 'end') finish(toWav(job.chunks, ctx.sampleRate));
+  else if (event === 'idle') finish('idle');
+  else if (event === 'drop') job.chunks = [];
+}
+
+function finish(result) {
+  const done = job;
+  job = null;
+  done?.resolve(result);
+}
+
+// 한 마디 듣기. 반환: WAV | 'idle' | null(취소)
+export function listen(options = {}) {
+  cancel();
+  detector.reset(options);
+  ctx?.resume();
+  return new Promise((resolve) => { job = { resolve, chunks: [], onLevel: options.onLevel }; });
+}
+
+export const cancel = () => finish(null);
+
+// "다 말했어요": 침묵을 기다리지 않고 바로 끝내기
+export function flush() {
+  if (job && detector.speaking) finish(toWav(job.chunks, ctx.sampleRate));
+}

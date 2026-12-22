@@ -31,7 +31,11 @@ button:focus-visible, input:focus-visible { outline: 4px solid var(--sun); outli
 .hit { color: var(--green); } .miss { color: #a15c00; }
 .mic { flex: 1; min-height: 84px; font-size: 23px; font-weight: 700; border-radius: 24px; }
 .mic.en { background: var(--blue); border-color: var(--blue); color: #fff; }
-.mic.ko { background: var(--sun); border-color: var(--sun); }
 .mic.on { background: #c4322b; border-color: #c4322b; color: #fff; }
 .status { min-height: 30px; text-align: center; }
 .type input { flex: 1; min-width: 0; min-height: 52px; padding: 8px 16px; border: 2px solid var(--line); border-radius: 16px; background: #fff; }
+.orb { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 84px; padding: 8px 18px; border-radius: 24px; background: #fff; border: 3px solid var(--line); font-size: 23px; font-weight: 700; }
+.orb .face { font-size: 44px; line-height: 1; transform: scale(calc(1 + var(--level, 0) * .4)); transition: transform .1s; }
+.orb[data-state=listen] { background: #dff6e8; border-color: var(--green); }
+.orb[data-state=hear] { background: var(--green); border-color: var(--green); color: #fff; }
+.orb[data-state=think] { background: #fff4d1; border-color: var(--sun); }

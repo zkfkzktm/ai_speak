@@ -1,14 +1,14 @@
 // 화면과 음성 처리. 학습 기록은 이 태블릿(localStorage)에만 저장
 import { WEEK, LESSONS } from './curriculum.js';
+import * as mic from './mic.js';
 
 const app = document.getElementById('app');
-const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 // ---------- 저장 ----------
 const load = () => {
   try { return JSON.parse(localStorage.getItem('aispeak')) ?? {}; } catch { return {}; }
 };
-const store = { kids: [], code: '', slow: false, ...load() };
+const store = { kids: [], code: '', slow: false, wait: 2, ...load() };
 const save = () => localStorage.setItem('aispeak', JSON.stringify(store));
 let kid = null; // { name, done: [수업 id], phrases: [{ ko, en }] }
 
@@ -24,74 +24,72 @@ const button = (label, onclick, className = '') => h('button', { type: 'button',
 let screenId = 0;
 function show(...children) {
   screenId++;
-  stopListening();
+  mic.cancel();
   window.speechSynthesis?.cancel();
   app.replaceChildren(...children.flat().filter(Boolean));
 }
 
 // ---------- 말하기 ----------
+// 다 읽으면 완료되는 Promise 반환. 끝 신호가 안 오는 기기는 예상 시간으로 처리
+let endSpeech = () => {};
 function speak(text, slow = store.slow) {
   const synth = window.speechSynthesis;
-  if (!synth) return;
+  endSpeech();
+  if (!synth) return Promise.resolve();
   synth.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'en-US';
-  u.rate = slow ? 0.6 : 0.85;
-  const voice = synth.getVoices().find((v) => v.lang.replace('_', '-') === 'en-US');
-  if (voice) u.voice = voice;
-  synth.speak(u);
+  return new Promise((resolve) => {
+    const u = new SpeechSynthesisUtterance(text);
+    const timer = setTimeout(resolve, 2500 + text.length * (slow ? 170 : 120));
+    endSpeech = () => { clearTimeout(timer); resolve(); };
+    u.onend = u.onerror = endSpeech;
+    u.lang = 'en-US';
+    u.rate = slow ? 0.6 : 0.85;
+    const voice = synth.getVoices().find((v) => v.lang.replace('_', '-') === 'en-US');
+    if (voice) u.voice = voice;
+    synth.speak(u);
+  });
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- 서버 ----------
+async function api(path, body) {
+  for (;;) {
+    const res = await fetch(path, { method: 'POST', headers: { 'x-family-code': encodeURIComponent(store.code) }, body });
+    if (res.ok) return res.json();
+    const { error } = await res.json().catch(() => ({}));
+    if (error !== 'family_code') throw new Error(error);
+    const code = prompt('가족 암호를 입력해 주세요');
+    if (code == null) throw new Error(error);
+    store.code = code.trim();
+    save();
+  }
 }
 
-// ---------- 듣기 ----------
-let recognizer = null;
-function stopListening() {
-  const r = recognizer;
-  recognizer = null;
-  r?.abort();
-}
-
-const MIC_ERRORS = {
-  'not-allowed': '마이크를 허용해 주세요. (주소가 https인지도 확인)',
-  'service-not-allowed': '이 브라우저에서는 음성 인식을 쓸 수 없어요.',
-  'audio-capture': '마이크를 찾을 수 없어요.',
-  network: '인터넷 연결을 확인해 주세요.',
+const ERRORS = {
+  no_api_key: '부모님께: 서버에 Ollama 키가 없어요. (.env 확인)',
+  no_stt_key: '부모님께: 서버에 음성 인식(Groq) 키가 없어요. (.env 확인)',
+  daily_limit: '오늘은 정말 많이 했어요! 내일 또 만나요.',
+  NotAllowedError: '마이크를 허용해 주세요.',
+  NotFoundError: '마이크를 찾을 수 없어요.',
+  NotSupportedError: '마이크는 https 주소에서만 쓸 수 있어요.',
 };
+const explain = (err, fallback) => ERRORS[err.message] ?? ERRORS[err.name] ?? fallback;
 
-function micButton(label, lang, status, onText) {
-  const btn = button(label, () => {
-    if (btn.classList.contains('on')) return recognizer?.stop();
-    if (!Recognition) return void (status.textContent = '이 브라우저는 음성 인식이 안 돼요. 글자로 써 보세요.');
-    stopListening();
-    window.speechSynthesis?.cancel();
-    const r = new Recognition();
-    recognizer = r;
-    let text = '';
-    let error = '';
-    r.lang = lang;
-    r.interimResults = true;
-    r.onresult = (e) => {
-      text = [...e.results].map((x) => x[0].transcript).join(' ').trim();
-      if (recognizer === r) status.textContent = text;
-    };
-    r.onerror = (e) => { error = e.error; };
-    r.onend = () => {
-      btn.classList.remove('on');
-      btn.textContent = label;
-      if (recognizer !== r) return;
-      recognizer = null;
-      if (text) { status.textContent = ''; onText(text); }
-      else status.textContent = MIC_ERRORS[error] ?? '잘 못 들었어요. 한 번 더 말해 볼까요?';
-    };
-    btn.classList.add('on');
-    btn.textContent = '👂 듣고 있어요';
-    status.textContent = '';
-    try { r.start(); } catch { r.onend(); }
-  }, `mic ${lang.slice(0, 2)}`);
-  return btn;
+// 손을 안 대고 대화하는 동안 화면 꺼짐 방지
+let wakeLock = null;
+async function keepAwake() {
+  if (wakeLock && !wakeLock.released) return;
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* 지원하지 않는 기기 */ }
+}
+function rest() {
+  mic.close();
+  wakeLock?.release();
+  wakeLock = null;
 }
 
 // ---------- 홈 ----------
 function kidsScreen() {
+  rest();
   const input = h('input', { placeholder: '별명 (예: Star)', maxLength: 12, ariaLabel: '별명' });
   const add = (e) => {
     e.preventDefault();
@@ -110,6 +108,7 @@ function kidsScreen() {
 }
 
 function homeScreen() {
+  rest();
   show(
     h('div', { className: 'row' },
       h('h1', { className: 'grow' }, `${kid.name}의 ${WEEK.number}주차`),
@@ -154,29 +153,54 @@ function cardStep(header, cards, next, i = 0) {
   const sentence = h('p', { className: 'big' }, card.en);
   const ko = h('p', { className: 'soft', hidden: true }, card.ko);
   const last = i === cards.length - 1;
-  const mic = micButton('🎤 따라 읽기', 'en-US', status, (text) => {
+  const label = '🎤 따라 읽기';
+  const read = button(label, async () => {
+    if (read.classList.contains('on')) return mic.flush();
+    const id = screenId;
+    window.speechSynthesis?.cancel();
+    read.classList.add('on');
+    read.textContent = '👂 듣고 있어요';
+    status.textContent = '';
+    try {
+      await mic.open();
+      if (id !== screenId) return;
+      const audio = await mic.listen({ silenceMs: 1500, idleMs: 8000 });
+      if (id !== screenId) return;
+      read.textContent = '🤔 확인하는 중';
+      const text = audio instanceof Blob ? (await api('api/listen?lang=en', audio)).text : '';
+      if (id !== screenId) return;
+      if (text) grade(text);
+      else status.textContent = '잘 못 들었어요. 한 번 더 말해 볼까요?';
+    } catch (err) {
+      if (id === screenId) status.textContent = explain(err, '연결이 잘 안 됐어요. 한 번 더 해 볼까요?');
+    }
+    read.classList.remove('on');
+    read.textContent = label;
+  }, 'mic en');
+  const grade = (text) => {
     const heard = new Set(words(text));
     let hits = 0;
     const parts = card.en.split(' ').map((w) => {
-      const own = words(w);
-      const hit = own.every((x) => heard.has(x));
+      const hit = words(w).every((x) => heard.has(x));
       if (hit) hits++;
       return h('span', { className: hit ? 'hit' : 'miss' }, `${w} `);
     });
     sentence.replaceChildren(...parts);
     status.textContent = hits / parts.length >= 0.7 ? '🎉 아주 잘했어요!' : `👍 좋아요! 이렇게 들렸어요: "${text}"`;
-  });
+  };
+  // 듣는 중에 태블릿 목소리가 녹음되지 않게 취소
+  const play = (slow) => { mic.cancel(); speak(card.en, slow); };
   show(header,
     h('div', { className: 'stage card' },
       card.pic && h('div', { className: 'pic' }, card.pic), sentence, ko,
       h('div', { className: 'row center' },
-        button('🔊 듣기', () => speak(card.en)),
-        button('🐢 천천히 듣기', () => speak(card.en, true)),
+        button('🔊 듣기', () => play()),
+        button('🐢 천천히 듣기', () => play(true)),
         button('🇰🇷 뜻', () => { ko.hidden = !ko.hidden; })),
       status),
     h('div', { className: 'row' },
       button('←', () => cardStep(header, cards, next, i - 1)),
-      mic,
+      read,
       button(last ? '다음 활동 →' : '다음 →', () => (last ? next() : cardStep(header, cards, next, i + 1)), 'primary')));
   const back = app.lastChild.firstChild;
   back.ariaLabel = '이전';
@@ -184,116 +208,207 @@ function cardStep(header, cards, next, i = 0) {
   speak(card.en);
 }
 
-const CHAT_ERRORS = {
-  no_api_key: '부모님께: 서버에 Ollama 키가 없어요. (.env 확인)',
-  daily_limit: '오늘은 정말 많이 했어요! 내일 또 만나요.',
-};
-
+// 자동 대화: AI가 말함 → 듣기 → 아이가 멈추면 글자로 변환 → AI 답 → 반복
 function chatStep(header, lesson, index, step, next) {
   const messages = [{ role: 'ai', text: step.opener.en }];
   let hint = step.hint;
   let turns = 0;
-  let busy = false;
+  let idles = 0; // 연속으로 조용했던 횟수
+  let misses = 0; // 연속으로 못 알아들은 횟수
+  let run = 0; // 새 동작마다 증가. 이전 동작의 늦은 결과 무시용
+  let state = '';
   let id;
+  const stale = (r) => r !== run || id !== screenId;
 
   const log = h('div', { className: 'chat', ariaLive: 'polite' });
-  const status = h('p', { className: 'status' });
-  const nextBtn = button('다음 활동 →', next);
+  const note = h('p', { className: 'status' });
+  const face = h('span', { className: 'face' });
+  const stateText = h('span', {});
+  const bar = h('div', { className: 'orb' }, face, stateText);
   const add = (el) => { log.append(el); log.scrollTop = log.scrollHeight; };
+
+  const STATES = {
+    speak: ['🤖', '듣고 있어 봐요'],
+    listen: ['👂', '이제 말해 보세요! 영어도 한국말도 좋아요'],
+    hear: ['🎙️', '잘 듣고 있어요'],
+    think: ['💭', '생각하는 중'],
+    pause: ['😴', '잠깐 쉬는 중'],
+  };
+  const setState = (value) => {
+    if (state === value) return;
+    state = value;
+    [face.textContent, stateText.textContent] = STATES[value];
+    bar.dataset.state = value;
+    bar.style.setProperty('--level', 0);
+    pauseBtn.textContent = value === 'pause' ? '▶️ 계속하기' : '⏸️ 잠깐 멈춤';
+    pauseBtn.classList.toggle('primary', value === 'pause');
+    doneBtn.disabled = value !== 'hear';
+    hintBtn.disabled = value === 'think';
+  };
+
+  const pause = (text = '') => {
+    run++;
+    mic.cancel();
+    window.speechSynthesis?.cancel();
+    note.textContent = text;
+    setState('pause');
+  };
+
+  // 문장을 읽어주고 이어서 듣기
+  async function say(text, slow) {
+    const r = ++run;
+    mic.cancel();
+    setState('speak');
+    const ready = mic.open();
+    ready.catch(() => {});
+    await speak(text, slow);
+    if (stale(r)) return;
+    try {
+      await ready;
+      await sleep(250); // 태블릿 소리의 울림이 녹음되지 않게
+      if (!stale(r)) await hear(r);
+    } catch (err) {
+      if (!stale(r)) pause(explain(err, '마이크가 안 돼요. "계속하기"를 눌러 보세요.'));
+    }
+  }
+
+  async function hear(r) {
+    setState('listen');
+    const audio = await mic.listen({
+      silenceMs: store.wait * 1000,
+      idleMs: 9000,
+      onLevel: (rms, speaking) => {
+        setState(speaking ? 'hear' : 'listen');
+        bar.style.setProperty('--level', Math.min(1, rms * 8).toFixed(2));
+      },
+    });
+    if (stale(r) || !audio) return;
+    if (audio === 'idle') return quiet();
+    idles = 0;
+    setState('think');
+    let text;
+    try {
+      ({ text } = await api('api/listen', audio));
+    } catch (err) {
+      if (!stale(r)) pause(explain(err, '연결이 잘 안 됐어요. "계속하기"를 눌러 다시 말해 봐요.'));
+      return;
+    }
+    if (stale(r)) return;
+    if (text) { misses = 0; return send(text); }
+    if (++misses >= 3) { misses = 0; return pause('잘 안 들려요. 조용한 곳에서 "계속하기"를 눌러 보세요.'); }
+    note.textContent = '잘 못 들었어요. 한 번 더 말해 볼까요?';
+    return hear(r);
+  }
+
+  // 아이가 오래 조용할 때: 힌트 → 격려 → 쉬기. AI 호출 없음
+  function quiet() {
+    idles++;
+    if (idles === 1 && hint) return giveHint();
+    if (idles <= 2) { note.textContent = '천천히 해도 돼요. 한국말로 말해도 괜찮아요!'; return say('Take your time!'); }
+    idles = 0;
+    pause('준비되면 "계속하기"를 눌러 주세요.');
+  }
+
+  function giveHint() {
+    if (!hint) return void (note.textContent = '한국말로 말해도 괜찮아요!');
+    note.textContent = `💡 ${hint.en}${hint.ko ? ` (${hint.ko})` : ''}`;
+    say(`You can say: ${hint.en}`);
+  }
+
+  // 생각하는 중에는 읽어주기만 하고 진행 중인 답변 유지
+  const replay = (text, slow) => (state === 'think' ? speak(text, slow) : say(text, slow));
 
   const aiBubble = (en, koText) => {
     const ko = h('p', { className: 'soft', hidden: true }, koText);
     add(h('div', { className: 'bubble ai' }, h('p', { className: 'en' }, en), ko,
       h('div', { className: 'row' },
-        button('🔊 다시', () => speak(en)),
-        button('🐢 천천히', () => speak(en, true)),
+        button('🔊 다시', () => replay(en)),
+        button('🐢 천천히', () => replay(en, true)),
         koText && button('🇰🇷 뜻', () => { ko.hidden = !ko.hidden; }))));
-    speak(en);
-  };
-
-  const setBusy = (value) => {
-    busy = value;
-    for (const el of [enMic, koMic, hintBtn, ...form.children]) el.disabled = value;
-    if (value) status.textContent = '🤖 생각하는 중...';
   };
 
   async function send(text) {
-    if (busy) return;
-    setBusy(true);
+    const r = ++run;
+    mic.cancel();
+    window.speechSynthesis?.cancel();
+    setState('think');
+    note.textContent = '';
     const bubble = h('div', { className: 'bubble child' }, h('p', { className: 'en' }, text));
     add(bubble);
-    messages.push({ role: 'child', text });
+    const message = { role: 'child', text };
+    let data;
     try {
-      const data = await callTutor({ lessonId: lesson.id, step: index, messages: messages.slice(-20), review: kid.phrases.slice(-5).map((p) => p.en) });
-      if (id !== screenId) return;
-      if (data.saidEn) {
-        messages.at(-1).text = data.saidEn;
-        bubble.append(h('div', { className: 'said' },
-          h('p', { className: 'soft' }, '영어로는 이렇게 말해요'),
-          h('p', { className: 'en' }, data.saidEn),
-          button('🔊 듣기', () => speak(data.saidEn))));
-        kid.phrases = [...kid.phrases.filter((p) => p.en !== data.saidEn), { ko: text, en: data.saidEn }].slice(-30);
-        save();
-      }
-      messages.push({ role: 'ai', text: data.reply });
-      hint = data.hintEn && { en: data.hintEn, ko: data.hintKo };
-      status.textContent = '';
-      aiBubble(data.reply, data.replyKo);
-      if (++turns === step.turns) {
-        nextBtn.classList.add('primary');
-        status.textContent = '🎉 잘했어요! 더 이야기해도 되고, 다음으로 가도 돼요.';
-      }
+      data = await api('api/chat', JSON.stringify({
+        lessonId: lesson.id, step: index, messages: [...messages, message].slice(-20), review: kid.phrases.slice(-5).map((p) => p.en),
+      }));
     } catch (err) {
-      if (id !== screenId) return;
-      messages.pop();
       bubble.remove();
+      if (stale(r)) return;
       input.value = text;
-      status.textContent = CHAT_ERRORS[err.message] ?? '연결이 잘 안 됐어요. "보내기"를 눌러 다시 해 봐요.';
-    } finally {
-      if (id === screenId) setBusy(false);
+      return pause(explain(err, '연결이 잘 안 됐어요. "보내기"를 눌러 다시 해 봐요.'));
     }
+    if (stale(r)) return void bubble.remove();
+    if (data.saidEn) {
+      message.text = data.saidEn;
+      bubble.append(h('div', { className: 'said' },
+        h('p', { className: 'soft' }, '영어로는 이렇게 말해요'),
+        h('p', { className: 'en' }, data.saidEn),
+        button('🔊 듣기', () => replay(data.saidEn))));
+      kid.phrases = [...kid.phrases.filter((p) => p.en !== data.saidEn), { ko: text, en: data.saidEn }].slice(-30);
+      save();
+    }
+    messages.push(message, { role: 'ai', text: data.reply });
+    hint = data.hintEn && { en: data.hintEn, ko: data.hintKo };
+    aiBubble(data.reply, data.replyKo);
+    if (++turns === step.turns) {
+      nextBtn.classList.add('primary');
+      note.textContent = '🎉 잘했어요! 더 이야기해도 되고, 다음으로 가도 돼요.';
+    }
+    say(data.reply);
   }
 
-  const enMic = micButton('🎤 영어로 말하기', 'en-US', status, send);
-  const koMic = micButton('🎤 한국말로 말하기', 'ko-KR', status, send);
-  const hintBtn = button('💡 힌트', () => {
-    if (!hint) return void (status.textContent = '한국말로 말해도 괜찮아요!');
-    status.textContent = `💡 ${hint.en}${hint.ko ? ` (${hint.ko})` : ''}`;
-    speak(hint.en);
+  const pauseBtn = button('', () => {
+    if (state !== 'pause') return pause();
+    note.textContent = '';
+    idles = 0;
+    keepAwake();
+    say(messages.at(-1).text);
   });
-  const input = h('input', { placeholder: '글자로 써도 돼요', maxLength: 300, autocomplete: 'off', ariaLabel: '글자로 말하기' });
-  const form = h('form', { className: 'row type', onsubmit: (e) => {
+  const doneBtn = button('✅ 다 말했어요', () => mic.flush());
+  const hintBtn = button('💡 힌트', giveHint);
+  const waitBtn = button('', () => { store.wait = { 1.5: 2, 2: 3, 3: 1.5 }[store.wait] ?? 2; save(); waitLabel(); });
+  const waitLabel = () => { waitBtn.textContent = `⏱️ ${store.wait}초`; waitBtn.title = '말을 멈춘 뒤 기다리는 시간'; };
+  waitLabel();
+  const nextBtn = button('다음 활동 →', next);
+  const input = h('input', {
+    placeholder: '글자로 써도 돼요', maxLength: 300, autocomplete: 'off', ariaLabel: '글자로 말하기',
+    onfocus: () => { if (state !== 'think' && state !== 'pause') pause(); },
+  });
+  const form = h('form', { className: 'row type grow', onsubmit: (e) => {
     e.preventDefault();
     const text = input.value.trim();
-    if (!text || busy) return;
-    stopListening();
+    if (!text || state === 'think') return;
     input.value = '';
+    input.blur();
     send(text);
   } }, input, h('button', {}, '보내기'));
 
-  show(header, log, status, h('div', { className: 'row' }, enMic, koMic), h('div', { className: 'row' }, hintBtn, h('div', { className: 'grow' }, form), nextBtn));
+  show(header, log, note, bar,
+    h('div', { className: 'row center' }, pauseBtn, doneBtn, hintBtn, waitBtn, nextBtn),
+    h('div', { className: 'row' }, form));
   id = screenId;
+  onHide = () => { if (id === screenId && state !== 'pause') pause('준비되면 "계속하기"를 눌러 주세요.'); };
+  keepAwake();
   aiBubble(step.opener.en, step.opener.ko);
+  say(step.opener.en);
 }
 
-async function callTutor(body) {
-  for (;;) {
-    const res = await fetch('api/chat', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-family-code': encodeURIComponent(store.code) },
-      body: JSON.stringify(body),
-    });
-    if (res.ok) return res.json();
-    const { error } = await res.json().catch(() => ({}));
-    if (error !== 'family_code') throw new Error(error);
-    const code = prompt('가족 암호를 입력해 주세요');
-    if (code == null) throw new Error(error);
-    store.code = code.trim();
-    save();
-  }
-}
+// 다른 앱으로 넘어가면 듣기 중지
+let onHide = () => {};
+document.addEventListener('visibilitychange', () => { if (document.hidden) onHide(); });
 
 function doneScreen(lesson) {
+  rest();
   if (!kid.done.includes(lesson.id)) kid.done.push(lesson.id);
   save();
   const phrases = kid.phrases.slice(-5);
