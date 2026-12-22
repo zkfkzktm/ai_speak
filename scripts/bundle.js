@@ -4,9 +4,11 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 const root = new URL('../', import.meta.url);
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript' };
 const files = {};
-for (const name of await readdir(new URL('public/books/', root))) {
-  if (!name.endsWith('.webp')) throw new Error(`지원하지 않는 파일: ${name}`);
-  files[`/books/${name}`] = { type: 'image/webp', base64: await readFile(new URL(`public/books/${name}`, root), 'base64') };
+for (const [dir, ext, type] of [['books', '.webp', 'image/webp'], ['audio', '.mp3', 'audio/mpeg']]) {
+  for (const name of await readdir(new URL(`public/${dir}/`, root))) {
+    if (!name.endsWith(ext)) throw new Error(`지원하지 않는 파일: ${dir}/${name}`);
+    files[`/${dir}/${name}`] = { type, base64: await readFile(new URL(`public/${dir}/${name}`, root), 'base64') };
+  }
 }
 for (const { name } of (await readdir(new URL('public/', root), { withFileTypes: true })).filter((f) => f.isFile())) {
   const type = TYPES[name.split('.').pop()];
