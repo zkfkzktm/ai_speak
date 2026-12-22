@@ -4,7 +4,7 @@ import worker, { errorCode } from '../src/worker.js';
 import { buildMessages, earlyReply, parseReply } from '../src/tutor.js';
 import { cleanTranscript } from '../src/stt.js';
 import { checkText } from '../src/safety.js';
-import { VoiceDetector } from '../public/vad.js';
+import { VoiceDetector, VoiceLevel } from '../public/vad.js';
 import { toWav } from '../public/mic.js';
 import { LESSONS } from '../public/curriculum.js';
 
@@ -171,6 +171,28 @@ test('말 끝 감지: 계속되는 소음에 적응한 뒤 목소리만 감지',
   play(d, [0.02, 8000]);
   assert.equal(d.speaking, false);
   assert.deepEqual(play(d, [0.02, 2000], [0.15, 1000], [0.02, 1200]).map((e) => e[0]), ['start', 'pause', 'end']);
+});
+
+test('말 끝 감지: 주변 말소리와 튀는 소리가 계속돼도 종료', () => {
+  const d = new VoiceDetector();
+  const noisy = Array.from({ length: 70 }, (_, i) => [i % 5 === 0 ? 0.09 : 0.01 + (i % 3) * 0.01, FRAME]);
+  d.reset({ silenceMs: 2000 });
+  play(d, ...noisy.slice(0, 25));
+  d.reset({ silenceMs: 2000 });
+  assert.equal(play(d, [0.15, 1200], ...noisy).at(-1)[0], 'end');
+});
+
+test('버튼 방식: 조용해도 끝내지 않고 최대 시간에만 종료', () => {
+  const d = new VoiceDetector();
+  d.reset({ silenceMs: Infinity, maxMs: 25000 });
+  assert.deepEqual(play(d, [0.003, 800], [0.1, 1000], [0.003, 20000]).map((e) => e[0]), ['start', 'pause']);
+  assert.equal(play(d, [0.003, 5000])[0][0], 'end');
+});
+
+test('목소리 대역만 측정: 낮은 웅웅 소리 제외', () => {
+  const tone = (hz) => Float32Array.from({ length: 48000 }, (_, i) => 0.3 * Math.sin((2 * Math.PI * hz * i) / 48000));
+  assert.ok(new VoiceLevel(48000).measure(tone(50)) < 0.03);
+  assert.ok(new VoiceLevel(48000).measure(tone(500)) > 0.18);
 });
 
 test('WAV 변환: 16kHz, 16비트, 모노', async () => {

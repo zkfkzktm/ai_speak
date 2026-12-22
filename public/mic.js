@@ -1,5 +1,5 @@
 // 마이크: 열기, 한 마디 듣기, WAV 변환. app.js에서 사용
-import { VoiceDetector } from './vad.js';
+import { VoiceDetector, VoiceLevel } from './vad.js';
 
 const RATE = 16000; // Whisper 입력 형식
 const PRE_ROLL = 10; // 말 시작 직전 소리 보관 개수. 첫 소리 잘림 방지
@@ -11,6 +11,9 @@ export function toWav(chunks, fromRate) {
   const ratio = Math.max(1, fromRate / RATE);
   const rate = Math.round(fromRate / ratio);
   const length = Math.floor(input.length / ratio);
+  // 작은 목소리 키우기. 자동 조절(AGC)은 소음까지 키워서 사용하지 않음
+  const peak = input.reduce((max, s) => Math.max(max, Math.abs(s)), 0);
+  const gain = peak > 0.01 ? Math.min(10, 0.8 / peak) : 1;
   const view = new DataView(new ArrayBuffer(44 + length * 2));
   const ascii = (at, s) => [...s].forEach((ch, i) => view.setUint8(at + i, ch.charCodeAt(0)));
   ascii(0, 'RIFF'); view.setUint32(4, 36 + length * 2, true); ascii(8, 'WAVEfmt ');
@@ -23,7 +26,7 @@ export function toWav(chunks, fromRate) {
     const to = Math.max(from + 1, Math.floor((i + 1) * ratio));
     let sum = 0;
     for (let j = from; j < to; j++) sum += input[j];
-    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, sum / (to - from))) * 32767, true);
+    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, (sum / (to - from)) * gain)) * 32767, true);
   }
   return new Blob([view], { type: 'audio/wav' });
 }
@@ -32,6 +35,7 @@ const detector = new VoiceDetector();
 let ctx = null;
 let stream = null;
 let opening = null;
+let level = null;
 let job = null; // 지금 듣는 중인 한 마디
 
 const usable = () => stream?.getAudioTracks()[0]?.readyState === 'live';
@@ -49,9 +53,10 @@ async function start() {
   close();
   const context = new AudioContext();
   ctx = context;
+  level = new VoiceLevel(context.sampleRate);
   context.resume();
   const media = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
   });
   if (ctx !== context) { media.getTracks().forEach((t) => t.stop()); throw new DOMException('닫힘', 'AbortError'); }
   stream = media;
@@ -69,17 +74,17 @@ export function close() {
 }
 
 function onChunk(chunk) {
+  const rms = level.measure(chunk);
   if (!job) return;
-  const rms = Math.sqrt(chunk.reduce((a, s) => a + s * s, 0) / chunk.length);
   const event = detector.push(rms, (chunk.length / ctx.sampleRate) * 1000);
   job.chunks.push(chunk);
-  if (!detector.speaking && !event) job.chunks = job.chunks.slice(-PRE_ROLL);
+  if (!detector.speaking && !event && !job.manual) job.chunks = job.chunks.slice(-PRE_ROLL);
   job.onLevel?.(rms, detector.speaking);
   if (event === 'end') finish(toWav(job.chunks, ctx.sampleRate));
   else if (event === 'pause') job.onPause?.(toWav(job.chunks, ctx.sampleRate));
   else if (event === 'resume') job.onResume?.();
   else if (event === 'idle') finish('idle');
-  else if (event === 'drop') job.chunks = [];
+  else if (event === 'drop' && !job.manual) job.chunks = [];
 }
 
 function finish(result) {
@@ -88,10 +93,10 @@ function finish(result) {
   done?.resolve(result);
 }
 
-// 한 마디 듣기. 반환: WAV | 'idle' | null(취소)
+// 한 마디 듣기. manual: 버튼을 누를 때까지 듣기(최대 25초). 반환: WAV | 'idle' | null(취소)
 export function listen(options = {}) {
   cancel();
-  detector.reset(options);
+  detector.reset(options.manual ? { ...options, silenceMs: Infinity, maxMs: 25000 } : options);
   ctx?.resume();
   return new Promise((resolve) => { job = { ...options, resolve, chunks: [] }; });
 }
@@ -100,5 +105,5 @@ export const cancel = () => finish(null);
 
 // "다 말했어요": 침묵을 기다리지 않고 바로 끝내기
 export function flush() {
-  if (job && detector.speaking) finish(toWav(job.chunks, ctx.sampleRate));
+  if (job && (detector.speaking || job.manual) && job.chunks.length) finish(toWav(job.chunks, ctx.sampleRate));
 }

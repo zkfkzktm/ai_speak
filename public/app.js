@@ -251,26 +251,27 @@ function chatStep(header, lesson, index, step, next) {
   const log = h('div', { className: 'chat', ariaLive: 'polite' });
   const note = h('p', { className: 'status' });
   const face = h('span', { className: 'face' });
+  const manual = () => store.wait === 'tap';
   const stateText = h('span', {});
-  const bar = h('div', { className: 'orb' }, face, stateText);
+  const bar = h('button', { type: 'button', className: 'orb', onclick: () => mic.flush() }, face, stateText);
   const add = (el) => { log.append(el); log.scrollTop = log.scrollHeight; };
 
   const STATES = {
     speak: ['🤖', '듣고 있어 봐요'],
     listen: ['👂', '이제 말해 보세요! 영어도 한국말도 좋아요'],
-    hear: ['🎙️', '잘 듣고 있어요'],
+    hear: ['🎙️', '듣고 있어요. 다 말했으면 여기를 눌러요!'],
     think: ['🤖', '음~ 그렇구나!'],
     pause: ['😴', '잠깐 쉬는 중'],
   };
   const setState = (value) => {
     if (state === value) return;
     state = value;
-    [face.textContent, stateText.textContent] = STATES[value];
+    [face.textContent, stateText.textContent] = STATES[value === 'listen' && manual() ? 'hear' : value];
     bar.dataset.state = value;
     bar.style.setProperty('--level', 0);
     pauseBtn.textContent = value === 'pause' ? '▶️ 계속하기' : '⏸️ 잠깐 멈춤';
     pauseBtn.classList.toggle('primary', value === 'pause');
-    doneBtn.disabled = value !== 'hear';
+    bar.disabled = !['listen', 'hear'].includes(value);
     hintBtn.disabled = value === 'think';
   };
 
@@ -323,6 +324,7 @@ function chatStep(header, lesson, index, step, next) {
     setState('listen');
     const audio = await mic.listen({
       silenceMs: store.wait * 1000,
+      manual: manual(),
       idleMs: 9000,
       onPause: (wav) => { drop(); early = prepare(wav); },
       onResume: drop,
@@ -401,12 +403,14 @@ function chatStep(header, lesson, index, step, next) {
     if (stale(r)) return void bubble.remove();
     if (data.blocked) {
       // 제한된 말은 대화 기록과 내 표현에 남기지 않고, 하던 질문으로 복귀
-      bubble.firstChild.textContent = '🙊';
+      // 위험 신호는 잘못 들은 것일 수 있어 들린 문장 표시
+      const danger = data.blocked === 'danger';
+      if (!danger) bubble.firstChild.textContent = '🙊';
       aiBubble(data.reply, data.replyKo);
       note.textContent = data.note;
-      if (data.blocked === 'danger' || ++blocks >= 3) {
+      if (danger || ++blocks >= 3) {
         blocks = 0;
-        pause(data.note);
+        pause(danger ? `${data.note} (잘못 들었다면 "계속하기"를 눌러요.)` : data.note);
         speak(data.reply);
         return;
       }
@@ -446,10 +450,9 @@ function chatStep(header, lesson, index, step, next) {
     keepAwake();
     say(messages.at(-1).text);
   });
-  const doneBtn = button('✅ 다 말했어요', () => mic.flush());
   const hintBtn = button('💡 힌트', giveHint);
-  const waitBtn = button('', () => { store.wait = { 1.5: 2, 2: 3, 3: 1.5 }[store.wait] ?? 2; save(); waitLabel(); });
-  const waitLabel = () => { waitBtn.textContent = `⏱️ ${store.wait}초`; waitBtn.title = '말을 멈춘 뒤 기다리는 시간'; };
+  const waitBtn = button('', () => { store.wait = { 1.5: 2, 2: 3, 3: 'tap', tap: 1.5 }[store.wait] ?? 2; save(); waitLabel(); });
+  const waitLabel = () => { waitBtn.textContent = manual() ? '👆 눌러서 끝내기' : `⏱️ 자동 ${store.wait}초`; waitBtn.title = '말이 끝난 것을 아는 방법'; };
   waitLabel();
   const nextBtn = button('다음 활동 →', next);
   const input = h('input', {
@@ -466,7 +469,7 @@ function chatStep(header, lesson, index, step, next) {
   } }, input, h('button', {}, '보내기'));
 
   show(header, log, note, bar,
-    h('div', { className: 'row center' }, pauseBtn, doneBtn, hintBtn, waitBtn, nextBtn),
+    h('div', { className: 'row center' }, pauseBtn, hintBtn, waitBtn, nextBtn),
     h('div', { className: 'row' }, form));
   id = screenId;
   onHide = () => { if (id === screenId && state !== 'pause') pause('준비되면 "계속하기"를 눌러 주세요.'); };
