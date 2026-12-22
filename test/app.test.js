@@ -72,6 +72,12 @@ test('접속 제한: 암호 틀림, 암호 미설정, 과다 요청, 무료 한�
   assert.equal(errorCode(new Error('4006: you have used up your daily free allocation of 10,000 neurons')), 'daily_limit');
 });
 
+test('암호 확인: 대문자와 띄어쓰기 무시', async () => {
+  const { post } = setup([good], { FAMILY_CODE: 'apple1234tiger' });
+  for (const code of ['apple1234tiger', 'Apple1234tiger', ' Apple 1234 Tiger ']) assert.equal((await post('check', {}, code)).status, 200, code);
+  for (const code of ['', 'apple1234', 'apple1235tiger']) assert.equal((await post('check', {}, code)).status, 401, code);
+});
+
 test('화면 파일은 암호 없이 제공, 서버 파일은 비공개', async () => {
   const get = (path) => worker.fetch(new Request(`https://x.dev${path}`), {});
   for (const path of ['/', '/app.js', '/mic.js', '/mic-worklet.js', '/vad.js', '/curriculum.js', '/style.css']) assert.equal((await get(path)).status, 200, path);

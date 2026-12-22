@@ -8,8 +8,11 @@ const MAX_AUDIO = 1024 * 1024; // 16kHz WAV 약 32초
 
 const json = (status, body) => Response.json(body, { status });
 
+// 태블릿 자판이 바꾸는 대문자와 띄어쓰기는 무시
+const normalize = (s) => s.normalize('NFC').toLowerCase().replace(/\s+/g, '');
+
 async function sameText(a, b) {
-  const hash = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  const hash = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalize(s))));
   const [x, y] = await Promise.all([hash(a), hash(b)]);
   return x.reduce((diff, v, i) => diff | (v ^ y[i]), 0) === 0;
 }
@@ -30,12 +33,14 @@ async function handle(request, env) {
     const { type, body } = files[pathname];
     return new Response(body, { headers: { 'content-type': type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' } });
   }
-  if (request.method !== 'POST' || !['/api/chat', '/api/listen'].includes(pathname)) return json(404, { error: 'not_found' });
+  if (request.method !== 'POST' || !['/api/check', '/api/chat', '/api/listen'].includes(pathname)) return json(404, { error: 'not_found' });
   if (!env.FAMILY_CODE) return json(503, { error: 'no_family_code' });
   const { success } = await env.LIMITER.limit({ key: request.headers.get('cf-connecting-ip') ?? 'local' });
   if (!success) return json(429, { error: 'too_fast' });
   const code = decodeURIComponent(request.headers.get('x-family-code') ?? '');
   if (!await sameText(code, env.FAMILY_CODE)) return json(401, { error: 'family_code' });
+
+  if (pathname === '/api/check') return json(200, { ok: true });
 
   if (pathname === '/api/listen') {
     const audio = await readBody(request, MAX_AUDIO);

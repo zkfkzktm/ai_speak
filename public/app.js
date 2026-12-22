@@ -53,17 +53,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 서버 ----------
 async function request(path, body, signal) {
-  for (;;) {
-    const signals = [AbortSignal.timeout(25000), ...(signal ? [signal] : [])];
-    const res = await fetch(path, { method: 'POST', headers: { 'x-family-code': encodeURIComponent(store.code) }, body, signal: AbortSignal.any(signals) });
-    if (res.ok) return res;
-    const { error } = await res.json().catch(() => ({}));
-    if (error !== 'family_code') throw new Error(error);
-    const code = prompt('가족 암호를 입력해 주세요');
-    if (code == null) throw new Error(error);
-    store.code = code.trim();
-    save();
-  }
+  const signals = [AbortSignal.timeout(25000), ...(signal ? [signal] : [])];
+  const res = await fetch(path, { method: 'POST', headers: { 'x-family-code': encodeURIComponent(store.code) }, body, signal: AbortSignal.any(signals) });
+  if (res.ok) return res;
+  const { error } = await res.json().catch(() => ({}));
+  if (error === 'family_code') codeScreen();
+  throw new Error(error);
 }
 const api = async (...args) => (await request(...args)).json();
 
@@ -112,6 +107,37 @@ function rest() {
   mic.close();
   wakeLock?.release();
   wakeLock = null;
+}
+
+// ---------- 가족 암호 ----------
+function codeScreen() {
+  rest();
+  const input = h('input', { type: 'text', placeholder: '가족 암호', ariaLabel: '가족 암호', autocapitalize: 'none', autocomplete: 'off', spellcheck: false, maxLength: 60 });
+  input.setAttribute('autocorrect', 'off');
+  const go = h('button', { className: 'primary' }, '들어가기');
+  const status = h('p', { className: 'status', role: 'alert' });
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!input.value.trim()) return;
+    store.code = input.value.trim();
+    go.disabled = true;
+    status.textContent = '확인하는 중...';
+    try {
+      const res = await fetch('api/check', { method: 'POST', headers: { 'x-family-code': encodeURIComponent(store.code) } });
+      if (res.ok) { save(); return kidsScreen(); }
+      const { error } = await res.json().catch(() => ({}));
+      status.textContent = error === 'family_code' ? '암호가 달라요. 글자를 다시 확인해 주세요.' : ERRORS[error] ?? '잠시 뒤 다시 해 주세요.';
+    } catch {
+      status.textContent = '인터넷 연결을 확인해 주세요.';
+    }
+    go.disabled = false;
+  };
+  show(
+    h('h1', {}, '🔑 가족 암호를 입력해 주세요'),
+    h('form', { className: 'row type', onsubmit: submit }, input, go),
+    status,
+    h('p', { className: 'soft' }, '이 태블릿에서 처음 한 번만 입력하면 돼요. 대문자와 띄어쓰기는 상관없어요.'),
+  );
 }
 
 // ---------- 홈 ----------
@@ -498,4 +524,5 @@ function doneScreen(lesson) {
   speak('Great job!');
 }
 
-kidsScreen();
+if (store.code) kidsScreen();
+else codeScreen();
