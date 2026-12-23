@@ -11,7 +11,7 @@ const app = document.getElementById('app');
 const load = () => {
   try { return JSON.parse(localStorage.getItem('aispeak')) ?? {}; } catch { return {}; }
 };
-const store = { kids: [], code: '', slow: false, wait: 2, speaker: voice.DEVICE, family: [], synced: '', ...load() };
+const store = { kids: [], code: '', slow: false, wait: 2, speaker: voice.DEVICE, me: '', family: [], synced: '', ...load() };
 store.device ??= crypto.randomUUID();
 const save = () => localStorage.setItem('aispeak', JSON.stringify(store));
 let kid = null; // { name, done: [수업 id], phrases: [{ ko, en }], log: 날짜별 기록(progress.js) }
@@ -96,7 +96,7 @@ let syncing = null;
 let again = false;
 async function sync(keepalive = false) {
   if (!store.code) return;
-  if (syncing) { again = true; return; }
+  if (syncing) { again = true; return syncing.then(() => {}, () => {}); }
   // 지난 동기화 날짜부터만 전송
   const from = store.synced;
   const to = dayKey();
@@ -151,7 +151,8 @@ function rest() {
 }
 
 // ---------- 가족 암호 ----------
-function codeScreen() {
+// 처음 접속할 때와 부모님 화면에 들어갈 때 사용
+function codeScreen({ title = '🔑 가족 암호를 입력해 주세요', note = '이 태블릿에서 처음 한 번만 입력하면 돼요. 대문자와 띄어쓰기는 상관없어요.', next = start, back } = {}) {
   rest();
   const input = h('input', { type: 'text', placeholder: '가족 암호', ariaLabel: '가족 암호', autocapitalize: 'none', autocomplete: 'off', spellcheck: false, maxLength: 60 });
   input.setAttribute('autocorrect', 'off');
@@ -160,12 +161,12 @@ function codeScreen() {
   const submit = async (e) => {
     e.preventDefault();
     if (!input.value.trim()) return;
-    store.code = input.value.trim();
+    const code = input.value.trim();
     go.disabled = true;
     status.textContent = '확인하는 중...';
     try {
-      const res = await fetch('api/check', { method: 'POST', headers: { 'x-family-code': encodeURIComponent(store.code) } });
-      if (res.ok) { save(); return kidsScreen(); }
+      const res = await fetch('api/check', { method: 'POST', headers: { 'x-family-code': encodeURIComponent(code) } });
+      if (res.ok) { store.code = code; save(); return next(); }
       const { error } = await res.json().catch(() => ({}));
       status.textContent = error === 'family_code' ? '암호가 달라요. 글자를 다시 확인해 주세요.' : ERRORS[error] ?? '잠시 뒤 다시 해 주세요.';
     } catch {
@@ -174,44 +175,99 @@ function codeScreen() {
     go.disabled = false;
   };
   show(
-    h('h1', {}, '🔑 가족 암호를 입력해 주세요'),
+    h('div', { className: 'row' }, back && button('←', back), h('h1', { className: 'grow' }, title)),
     h('form', { className: 'row type', onsubmit: submit }, input, go),
     status,
-    h('p', { className: 'soft' }, '이 태블릿에서 처음 한 번만 입력하면 돼요. 대문자와 띄어쓰기는 상관없어요.'),
+    h('p', { className: 'soft' }, note),
   );
 }
 
-// ---------- 홈 ----------
-function kidsScreen() {
-  rest();
-  kid = null;
-  const input = h('input', { placeholder: '별명 (예: Star)', maxLength: 12, ariaLabel: '별명' });
-  const add = (e) => {
-    e.preventDefault();
-    const name = input.value.trim();
-    if (!name) return;
-    if (!people().some((p) => p.name === name)) store.kids.push({ name, done: [], phrases: [] });
-    save();
-    kidsScreen();
-  };
-  // 다른 기기에서 만든 아이도 선택 가능
-  const choose = (name) => {
-    kid = store.kids.find((k) => k.name === name);
-    if (!kid) { kid = { name, done: [], phrases: [] }; store.kids.push(kid); save(); }
-    homeScreen();
-  };
-  const list = people();
-  show(
-    h('div', { className: 'row' }, h('h1', { className: 'grow' }, '🤖 누가 공부할까요?'),
-      list.length > 0 && button('📊 진도', () => progressScreen(list[0].name))),
-    h('div', { className: 'list' }, list.map((k) => button(`😀 ${k.name}`, () => choose(k.name), 'lesson big'))),
-    h('form', { className: 'row type', onsubmit: add }, input, h('button', {}, '추가')),
-    h('p', { className: 'soft' }, '진짜 이름 대신 영어 별명을 써 주세요. AI와 이야기할 때도 별명을 써요.'),
-  );
-  onSync = () => { if (!input.value && document.activeElement !== input && people().length !== list.length) kidsScreen(); };
+// ---------- 들어가기 ----------
+// 이름을 적으면 그 아이의 화면만 표시. 다른 아이 이름은 보여주지 않음
+const plain = (name) => name.normalize('NFC').toLowerCase().replace(/\s+/g, '');
+const findName = (name) => {
+  const names = people().map((p) => p.name);
+  return names.find((n) => n === name) ?? names.find((n) => plain(n) === plain(name));
+};
+
+function enter(name) {
+  kid = store.kids.find((k) => k.name === name);
+  if (!kid) { kid = { name, done: [], phrases: [] }; store.kids.push(kid); }
+  store.me = name;
+  save();
+  homeScreen();
   sync();
 }
 
+function start() {
+  if (store.kids.some((k) => k.name === store.me)) enter(store.me);
+  else loginScreen();
+}
+
+function loginScreen(typed = '') {
+  rest();
+  kid = null;
+  store.me = '';
+  save();
+  const input = h('input', { type: 'text', value: typed, placeholder: '별명 (예: Star)', maxLength: 12, ariaLabel: '별명', autocapitalize: 'none', autocomplete: 'off', spellcheck: false });
+  input.setAttribute('autocorrect', 'off');
+  const go = h('button', { className: 'primary' }, '들어가기');
+  const status = h('p', { className: 'status', role: 'status' });
+  const ready = sync(); // 다른 기기에서 만든 별명도 찾기 위해 미리 받아 둠
+  const submit = async (e) => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name) return;
+    const id = screenId;
+    if (!findName(name)) {
+      go.disabled = true;
+      status.textContent = '찾는 중...';
+      await Promise.race([ready, sleep(4000)]);
+      if (id !== screenId) return;
+    }
+    const found = findName(name);
+    if (found) enter(found);
+    else newNameScreen(name);
+  };
+  show(
+    h('div', { className: 'pic center-text' }, '🤖'),
+    h('h1', { className: 'center-text' }, '안녕! 별명을 적어 주세요'),
+    h('form', { className: 'row type', onsubmit: submit }, input, go),
+    status,
+    h('p', { className: 'soft' }, '진짜 이름 대신 영어 별명을 써 주세요. AI와 이야기할 때도 별명을 써요.'),
+    h('div', { className: 'row' }, button('👨‍👩‍👧 부모님 화면', parentScreen)),
+  );
+}
+
+// 철자를 틀려서 새 기록이 생기는 것 방지
+function newNameScreen(name) {
+  show(h('div', { className: 'stage card' },
+    h('div', { className: 'pic' }, '👋'),
+    h('h1', {}, name),
+    h('p', {}, '처음 보는 별명이에요. 전에 쓰던 별명이 있으면 철자를 다시 확인해 주세요.'),
+    h('div', { className: 'row center' },
+      button('← 다시 쓰기', () => loginScreen(name)),
+      button('새로 시작하기', () => enter(name), 'primary'))));
+}
+
+// 모든 아이의 진도. 가족 암호를 다시 확인
+function parentScreen() {
+  codeScreen({
+    title: '👨‍👩‍👧 부모님 화면',
+    note: '가족 암호를 입력하면 모든 아이의 진도를 볼 수 있어요.',
+    back: () => loginScreen(),
+    next: async () => {
+      const id = screenId;
+      await Promise.race([sync(), sleep(4000)]);
+      if (id !== screenId) return;
+      const [first] = people();
+      if (first) progressScreen(first.name);
+      else loginScreen();
+    },
+  });
+}
+
+// ---------- 홈 ----------
 // 누르면 들려주고 바로 선택
 function voiceScreen() {
   const list = h('div', { className: 'list' });
@@ -253,7 +309,7 @@ function homeScreen() {
       h('span', { className: 'big' }, `⭐ ${mine.done.length}`),
       button('📊 진도', () => progressScreen(kid.name)),
       button('🗣️ 목소리', voiceScreen),
-      button('바꾸기', kidsScreen)),
+      button('나가기', () => loginScreen())),
     h('button', { className: 'lesson books', onclick: booksScreen }, h('span', { className: 'icon' }, '📚'),
       h('span', { className: 'grow' }, h('h2', {}, '그림책 읽기'), h('div', { className: 'soft' }, `${BOOKS.length}권 중 ${BOOKS.filter((b) => lessonStatus(mine, b).done).length}권 읽었어요`)), '→'),
     h('p', { className: 'soft' }, WEEK.title),
@@ -298,7 +354,7 @@ const shortDate = (key) => { const [, m, d] = key.split('-').map(Number); return
 
 function progressScreen(name, year = new Date().getFullYear(), month = new Date().getMonth(), picked = dayKey(), fresh = true) {
   rest();
-  const list = people();
+  const list = kid ? [record()] : people(); // 아이는 자기 기록만
   const who = list.find((p) => p.name === name);
   const go = (y, m, d = picked) => progressScreen(name, y, m, d, false);
   const first = new Date(year, month, 1);
@@ -327,8 +383,8 @@ function progressScreen(name, year = new Date().getFullYear(), month = new Date(
   };
 
   show(
-    h('div', { className: 'row' }, button('←', () => (kid ? homeScreen() : kidsScreen())), h('h1', { className: 'grow' }, '📊 진도')),
-    h('div', { className: 'row' }, list.map((k) => button(`😀 ${k.name}`, () => progressScreen(k.name, year, month, picked, false), k === who ? 'picked' : ''))),
+    h('div', { className: 'row' }, button('←', () => (kid ? homeScreen() : loginScreen())), h('h1', { className: 'grow' }, '📊 진도')),
+    !kid && h('div', { className: 'row' }, list.map((k) => button(`😀 ${k.name}`, () => progressScreen(k.name, year, month, picked, false), k === who ? 'picked' : ''))),
     h('div', { className: 'tiles' },
       tile(`${doneOf(LESSONS)}/${LESSONS.length}`, `${WEEK.number}주차 수업`), tile(`${doneOf(BOOKS)}/${BOOKS.length}`, '그림책'),
       tile(`${sum.days}일`, `${month + 1}월에 공부한 날`), tile(minutes(sum.sec), `${month + 1}월 공부 시간`)),
@@ -782,5 +838,5 @@ function doneScreen(lesson) {
   speak('Great job!');
 }
 
-if (store.code) kidsScreen();
+if (store.code) start();
 else codeScreen();
